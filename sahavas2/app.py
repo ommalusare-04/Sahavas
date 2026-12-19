@@ -151,3 +151,4 @@ def login():
             return redirect(request.args.get("next") or url_for("dashboard"))
         flash("Invalid email or password", "error")
     return render_template("login.html")
+
