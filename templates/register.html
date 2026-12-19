@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Sahavas · Register</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+:root{--primary:#1e5f8c;--primary-dark:#0f3b5a;--border:#e3ebf3;--muted:#6b7a8a;--red:#dc2626;--green:#16a34a}
+body{min-height:100vh;display:grid;place-items:center;background:linear-gradient(135deg,#0f3b5a,#1e5f8c);padding:20px}
+.card{background:#fff;border-radius:18px;padding:32px;width:100%;max-width:520px;box-shadow:0 30px 60px -30px rgba(0,0,0,.5)}
+.brand{display:flex;align-items:center;gap:10px;font-size:1.5rem;font-weight:700;color:var(--primary-dark);margin-bottom:6px}
+.brand i{background:rgba(30,95,140,.12);padding:10px;border-radius:12px;color:var(--primary)}
+p.sub{color:var(--muted);font-size:.9rem;margin-bottom:20px}
+label{display:block;font-size:.74rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:14px 0 6px}
+input,select,textarea{border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:.9rem;width:100%;outline:none;background:#f8fafd;font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--primary);background:#fff;box-shadow:0 0 0 4px rgba(30,95,140,.1)}
+input.invalid{border-color:var(--red);background:#fff5f5}
+input.valid{border-color:var(--green)}
+.err{display:block;color:var(--red);font-size:.74rem;margin-top:4px;min-height:14px}
+.meter{height:6px;border-radius:20px;background:#eef4fa;overflow:hidden;margin-top:8px}
+.meter-bar{height:100%;width:0;background:var(--red);transition:width .3s,background .3s;border-radius:20px}
+button{width:100%;margin-top:22px;padding:13px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;font-size:.95rem;font-weight:600;cursor:pointer}
+button:disabled{opacity:.6;cursor:not-allowed}
+.foot{margin-top:18px;text-align:center;font-size:.85rem;color:var(--muted)}
+.foot a{color:var(--primary);text-decoration:none;font-weight:600}
+.flash{padding:10px 14px;border-radius:8px;font-size:.85rem;margin-bottom:14px}
+.flash.error{background:#fee2e2;color:#991b1b}
+.flash.success{background:#dcfce7;color:#166534}
+details{border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:14px;background:#f8fafd}
+details summary{cursor:pointer;font-size:.85rem;font-weight:600;color:var(--primary);list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:'▸ ';display:inline-block;transition:transform .2s;margin-right:4px}
+details[open] summary::before{transform:rotate(90deg)}
+.lifestyle-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.lifestyle-grid .field{margin:0}
+.lifestyle-grid label{margin-top:0;font-size:.68rem}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand"><i class="fas fa-house-chimney"></i> Sahavas</div>
+  <p class="sub">Create your account</p>
+
+  {% with msgs = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in msgs %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% endwith %}
+
+  <form method="POST" action="{{ url_for('register') }}" id="regForm" novalidate>
+    <label>Full Name</label>
+    <input name="name" id="regName" required autofocus maxlength="120" placeholder="e.g. Priya Sharma" />
+    <span class="err" id="nameErr"></span>
+
+    <label>Email</label>
+    <input name="email" id="regEmail" type="email" required placeholder="you@example.com" />
+    <span class="err" id="emailErr"></span>
+
+    <label>Password</label>
+    <input name="password" id="regPassword" type="password" required minlength="8" placeholder="At least 8 chars, incl. a number" />
+    <div class="meter"><div class="meter-bar" id="pwMeter"></div></div>
+    <span class="err" id="pwErr"></span>
+
+    <label>I am a</label>
+    <select name="role" id="regRole">
+      <option value="seeker">Room Seeker</option>
+      <option value="owner">Room Owner</option>
+    </select>
+
+    <details id="lifestyleSection">
+      <summary>Lifestyle preferences (optional, for better matches)</summary>
+      <div class="lifestyle-grid">
+        <div class="field"><label>Cleanliness</label>
+          <select name="cleanliness"><option value="">— Not set —</option>
+            <option>Very Tidy</option><option>Tidy</option><option>Relaxed</option><option>Messy</option>
+          </select>
+        </div>
+        <div class="field"><label>Sleep</label>
+          <select name="sleep_schedule"><option value="">— Not set —</option>
+            <option>Early Bird</option><option>Flexible</option><option>Night Owl</option>
+          </select>
+        </div>
+        <div class="field"><label>Food</label>
+          <select name="food_habit"><option value="">— Not set —</option>
+            <option>Veg</option><option>Eggetarian</option><option>Non-Veg</option><option>Vegan</option>
+          </select>
+        </div>
+        <div class="field"><label>Smoking</label>
+          <select name="smoking"><option value="">— Not set —</option>
+            <option>Non-Smoker</option><option>Occasional</option><option>Regular</option>
+          </select>
+        </div>
+        <div class="field"><label>Drinking</label>
+          <select name="drinking"><option value="">— Not set —</option>
+            <option>Never</option><option>Socially</option><option>Regularly</option>
+          </select>
+        </div>
+        <div class="field"><label>Social Style</label>
+          <select name="social_style"><option value="">— Not set —</option>
+            <option>Introvert</option><option>Balanced</option><option>Extrovert</option>
+          </select>
+        </div>
+        <div class="field"><label>Guests</label>
+          <select name="guests"><option value="">— Not set —</option>
+            <option>Rarely</option><option>Sometimes</option><option>Often</option>
+          </select>
+        </div>
+        <div class="field"><label>Work Type</label>
+          <select name="work_type"><option value="">— Not set —</option>
+            <option>Student</option><option>Working Professional</option><option>Freelancer</option><option>Other</option>
+          </select>
+        </div>
+        <div class="field"><label>Pets</label>
+          <select name="pets"><option value="">— Not set —</option>
+            <option>No Pets</option><option>Pet Friendly</option><option>Have Pets</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:10px">
+        <label>Short Bio</label>
+        <textarea name="bio" rows="2" maxlength="1000" placeholder="Anything else others should know?"></textarea>
+      </div>
+    </details>
+
+    <button type="submit" id="submitBtn"><i class="fas fa-user-plus"></i> Create Account</button>
+  </form>
+
+  <p class="foot">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+</div>
+
+<script>
+(function () {
+  const nameEl = document.getElementById('regName');
+  const emailEl = document.getElementById('regEmail');
+  const pwEl = document.getElementById('regPassword');
+  const nameErr = document.getElementById('nameErr');
+  const emailErr = document.getElementById('emailErr');
+  const pwErr = document.getElementById('pwErr');
+  const meterBar = document.getElementById('pwMeter');
+  const form = document.getElementById('regForm');
+  const submitBtn = document.getElementById('submitBtn');
+  const roleEl = document.getElementById('regRole');
+  const lifeSection = document.getElementById('lifestyleSection');
+
+  const NAME_RE = /^[A-Za-z\s\.\-']+$/;
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  // Hide lifestyle for owners
+  roleEl.addEventListener('change', () => {
+    lifeSection.style.display = roleEl.value === 'seeker' ? 'block' : 'none';
+  });
+  lifeSection.style.display = roleEl.value === 'seeker' ? 'block' : 'none';
+
+  function setFieldState(el, errEl, msg, valid) {
+    errEl.textContent = msg || '';
+    el.classList.toggle('invalid', !!msg);
+    el.classList.toggle('valid', valid && !msg);
+    return !msg;
+  }
+  function checkName() {
+    const v = nameEl.value.trim();
+    let msg = '';
+    if (!v) msg = 'Full name is required.';
+    else if (v.length < 2) msg = 'Name must be at least 2 characters.';
+    else if (!NAME_RE.test(v)) msg = 'Letters, spaces, dots, hyphens and apostrophes only.';
+    return setFieldState(nameEl, nameErr, msg, !!v && !msg);
+  }
+  function checkEmail() {
+    const v = emailEl.value.trim();
+    let msg = '';
+    if (!v) msg = 'Email is required.';
+    else if (!EMAIL_RE.test(v)) msg = 'Enter a valid email like you@example.com.';
+    return setFieldState(emailEl, emailErr, msg, !!v && !msg);
+  }
+  function checkPw() {
+    const v = pwEl.value;
+    let score = 0, msg = '';
+    if (v.length >= 8) score++;
+    if (/[A-Z]/.test(v)) score++;
+    if (/\d/.test(v)) score++;
+    if (/[^A-Za-z0-9]/.test(v)) score++;
+    const colors = ['#dc2626', '#dc2626', '#f59e0b', '#16a34a', '#16a34a'];
+    meterBar.style.width = (score * 25) + '%';
+    meterBar.style.background = colors[score] || '#dc2626';
+    if (!v) msg = 'Password is required.';
+    else if (v.length < 8) msg = 'Password must be at least 8 characters.';
+    else if (!/[A-Za-z]/.test(v)) msg = 'Password must include a letter.';
+    else if (!/\d/.test(v)) msg = 'Password must include a number.';
+    return setFieldState(pwEl, pwErr, msg, !!v && !msg);
+  }
+  nameEl.addEventListener('blur', checkName);
+  nameEl.addEventListener('input', () => { if (nameEl.classList.contains('invalid')) checkName(); });
+  emailEl.addEventListener('blur', checkEmail);
+  emailEl.addEventListener('input', () => { if (emailEl.classList.contains('invalid')) checkEmail(); });
+  pwEl.addEventListener('input', checkPw);
+
+  form.addEventListener('submit', (e) => {
+    const ok = [checkName(), checkEmail(), checkPw()].every(Boolean);
+    if (!ok) { e.preventDefault(); return; }
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating...';
+  });
+})();
+</script>
+</body>
+</html>

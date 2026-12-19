@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sahavas · Login</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+  :root{--primary:#1e5f8c;--primary-dark:#0f3b5a;--green:#16a34a;--red:#dc2626;--muted:#6b7a8a;--border:#e3ebf3;--text:#1c2b38}
+  body{background:linear-gradient(135deg,#0f3b5a 0%,#1e5f8c 100%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .auth-card{background:#fff;border-radius:20px;padding:34px 30px;width:100%;max-width:420px;box-shadow:0 40px 80px -30px rgba(0,0,0,.6)}
+  .brand{display:flex;align-items:center;gap:10px;font-size:1.4rem;font-weight:700;color:var(--primary-dark);margin-bottom:6px}
+  .brand i{background:rgba(30,95,140,.12);color:var(--primary);padding:8px;border-radius:10px;font-size:1.05rem}
+  h2{font-size:1.35rem;margin:14px 0 4px;color:var(--text)}
+  .sub{font-size:.85rem;color:var(--muted);margin-bottom:20px}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+  .field label{font-size:.74rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .field input{border:1px solid var(--border);border-radius:10px;padding:12px 13px;font-size:.9rem;background:#f8fafd;outline:none;color:var(--text);font-family:inherit;transition:border-color .2s,box-shadow .2s}
+  .field input:focus{border-color:var(--primary);box-shadow:0 0 0 4px rgba(30,95,140,.1);background:#fff}
+  .btn-primary{width:100%;background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;border:none;border-radius:10px;padding:12px;font-size:.92rem;font-weight:700;cursor:pointer;margin-top:6px;box-shadow:0 8px 20px -10px rgba(30,95,140,.8);transition:transform .15s;font-family:inherit}
+  .btn-primary:hover{transform:translateY(-1px)}
+  .auth-links{display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:.84rem;gap:8px;flex-wrap:wrap}
+  .auth-links a{color:var(--primary);text-decoration:none;font-weight:600}
+  .auth-links a:hover{text-decoration:underline}
+  .flash-stack{margin-bottom:14px}
+  .flash{padding:11px 14px;border-radius:10px;font-size:.84rem;margin-bottom:8px;font-weight:500;word-break:break-word}
+  .flash.success{background:#dcfce7;color:#166534;border-left:4px solid var(--green)}
+  .flash.error{background:#fee2e2;color:#991b1b;border-left:4px solid var(--red)}
+</style>
+</head>
+<body>
+  <div class="auth-card">
+    <div class="brand"><i class="fas fa-house-chimney"></i><span>Sahavas</span></div>
+    <h2>Welcome back</h2>
+    <p class="sub">Log in to continue to your dashboard</p>
+
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% if msgs %}
+        <div class="flash-stack">
+          {% for cat, msg in msgs %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <form method="post">
+      <div class="field">
+        <label>Email</label>
+        <input type="email" name="email" required autofocus />
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" name="password" required />
+      </div>
+      <button class="btn-primary" type="submit"><i class="fas fa-right-to-bracket"></i> Log in</button>
+    </form>
+
+    <div class="auth-links">
+      <a href="{{ url_for('forgot_password') }}">Forgot password?</a>
+      <a href="{{ url_for('register') }}">Create an account</a>
+    </div>
+  </div>
+</body>
+</html>
