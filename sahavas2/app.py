@@ -130,7 +130,24 @@ def register():
     return render_template("register.html")
 
 
+
 @app.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+# ============ Auth routes ============
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        user = query("SELECT * FROM users WHERE email=%s", (email,), one=True)
+        if user and check_password_hash(user["password_hash"], password):
+            session["user_id"] = user["id"]
+            session["user_name"] = user["name"]
+            session["role"] = user["role"]
+            return redirect(request.args.get("next") or url_for("dashboard"))
+        flash("Invalid email or password", "error")
+    return render_template("login.html")
