@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Welcome back, {{ current_user.name }} — here's what's happening{% endblock %}
+{% block search_ph %}Search rooms, areas...{% endblock %}
+
+{% block extra_css %}
+<style>
+.quick-search{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:12px}
+.quick-search select{border:1px solid var(--border);border-radius:10px;padding:11px 12px;font-size:.85rem;background:#f8fafd;font-family:inherit;cursor:pointer}
+.success-banner{background:linear-gradient(135deg,#0f3b5a,#1e5f8c);color:#fff;border-radius:18px;padding:20px 24px;display:flex;align-items:center;gap:18px;margin-bottom:22px;box-shadow:0 16px 32px -22px rgba(15,59,90,.7)}
+.success-banner .icon{width:54px;height:54px;border-radius:14px;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:1.5rem;flex-shrink:0}
+.success-banner h4{font-size:1.02rem;font-weight:700;margin-bottom:4px}
+.success-banner p{font-size:.85rem;opacity:.85}
+.success-banner .big{font-size:1.8rem;font-weight:800;margin-left:auto}
+.recent-deal{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:#f8fafd;border:1px solid var(--border);margin-bottom:8px;flex-wrap:wrap}
+.recent-deal .left{display:flex;flex-direction:column;gap:2px}
+.recent-deal strong{font-size:.9rem}
+.recent-deal small{font-size:.75rem;color:var(--muted)}
+.recent-deal .amount{color:var(--green);font-weight:700;font-size:.9rem}
+.profile-prompt{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:18px;padding:18px 20px;margin-bottom:22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.profile-prompt i.prompt-icon{font-size:1.6rem;color:#a16207}
+.profile-prompt .prompt-text{flex:1;min-width:220px}
+.profile-prompt h3{margin-bottom:4px;font-size:.95rem;color:var(--text)}
+.profile-prompt p{margin:0;font-size:.82rem;color:var(--muted)}
+.profile-prompt a{color:var(--primary);font-weight:600;text-decoration:none}
+.profile-prompt a:hover{text-decoration:underline}
+.compliance-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.check-item{display:flex;align-items:center;gap:10px;font-size:.85rem;padding:12px 14px;border-radius:12px;font-weight:500}
+.check-item.ok{background:rgba(22,163,74,.08);color:#0f7a37}
+.check-item.warn{background:rgba(245,158,11,.1);color:#a16207}
+@media(max-width:1100px){.quick-search{grid-template-columns:repeat(2,1fr)}.quick-search .btn-primary{grid-column:span 2;justify-content:center}}
+@media(max-width:560px){.quick-search{grid-template-columns:1fr}.quick-search .btn-primary{grid-column:span 1}.compliance-grid{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if current_user.role == 'seeker' and not current_user.cleanliness %}
+<div class="profile-prompt">
+  <i class="fas fa-magic prompt-icon"></i>
+  <div class="prompt-text">
+    <h3>Complete your lifestyle profile</h3>
+    <p>Help us match you with compatible seekers. <a href="{{ url_for('settings') }}">Set preferences →</a></p>
+  </div>
+</div>
+{% endif %}
+
+<div class="success-banner">
+  <div class="icon"><i class="fas fa-handshake-angle"></i></div>
+  <div>
+    <h4>You've completed {{ personal_deals }} successful deal{{ '' if personal_deals == 1 else 's' }} 🎉</h4>
+    <p>Rooms auto-remove from listings the moment both sides confirm.</p>
+  </div>
+  <div class="big">{{ personal_deals }}</div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon blue"><i class="fas fa-house"></i></div>
+    <div><p class="stat-label">Total Listings</p><h3 class="stat-value" data-count="{{ stats.total_listings }}">0</h3>
+      <span class="stat-trend up"><i class="fas fa-arrow-up"></i> all time</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon orange"><i class="fas fa-door-open"></i></div>
+    <div><p class="stat-label">Available Rooms</p><h3 class="stat-value" data-count="{{ stats.available_rooms }}">0</h3>
+      <span class="stat-trend up"><i class="fas fa-circle-check"></i> open right now</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon green"><i class="fas fa-handshake"></i></div>
+    <div><p class="stat-label">Successful Deals</p><h3 class="stat-value" data-count="{{ stats.successful_deals }}">0</h3>
+      <span class="stat-trend up"><i class="fas fa-arrow-up"></i> confirmed</span></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon purple"><i class="fas fa-indian-rupee-sign"></i></div>
+    <div><p class="stat-label">Avg Rent</p><h3 class="stat-value" data-count="{{ stats.avg_rent }}" data-prefix="₹">0</h3>
+      <span class="stat-trend down"><i class="fas fa-arrow-down"></i> active listings</span></div>
+  </div>
+</div>
+
+{% if recent_deals %}
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-trophy"></i> Recently Confirmed Deals</h3><span class="pill">{{ recent_deals|length }} recent</span></div>
+  {% for d in recent_deals %}
+    <div class="recent-deal">
+      <div class="left">
+        <strong>{{ d.title }}</strong>
+        <small>{{ d.area }}, {{ d.city }} · {{ d.seeker_name }} ↔ {{ d.owner_name }}</small>
+      </div>
+      <div class="amount">₹{{ "{:,}".format(d.rent) }}/mo</div>
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if current_user.role == 'seeker' or current_user.role == 'admin' %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-wand-magic-sparkles"></i> Quick Match</h3>
+    <span class="pill">Pune · M3 Engine</span>
+  </div>
+  <form class="quick-search" id="quickSearchForm">
+    <select id="qsCity"><option value="Pune">Pune</option></select>
+    <select id="qsBudget"><option value="">Budget</option><option value="5000">Under ₹5,000</option><option value="8000">₹5,000 – ₹8,000</option><option value="12000">₹8,000 – ₹12,000</option><option value="20000">₹12,000+</option></select>
+    <select id="qsGender"><option value="">Gender</option><option>Male</option><option>Female</option></select>
+    <select id="qsType"><option value="">Room Type</option><option>Single</option><option>Shared</option><option>PG</option><option>Flat</option></select>
+    <button type="submit" class="btn-primary"><i class="fas fa-magnifying-glass"></i> Search</button>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-list"></i> Recommended Rooms</h3>
+    <div class="panel-actions">
+      <select id="sortBy" style="border:1px solid var(--border);border-radius:10px;padding:9px 12px;font-size:.85rem;background:#f8fafd;font-family:inherit">
+        <option value="match">Best Match</option>
+        <option value="rentLow">Rent: Low → High</option>
+        <option value="rentHigh">Rent: High → Low</option>
+      </select>
+      <span class="pill" id="resultCount">0 results</span>
+    </div>
+  </div>
+  <div class="listing-grid" id="listingGrid"></div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-shield-halved"></i> Security &amp; Compliance</h3><span class="pill">M5 · DPDP / GDPR</span></div>
+  <div class="compliance-grid">
+    <div class="check-item ok"><i class="fas fa-circle-check"></i> Data encryption (HTTPS + hashed passwords)</div>
+    <div class="check-item ok"><i class="fas fa-circle-check"></i> Consent banner &amp; privacy policy</div>
+    <div class="check-item ok"><i class="fas fa-circle-check"></i> User data deletion on request</div>
+    <div class="check-item warn"><i class="fas fa-triangle-exclamation"></i> Two-factor authentication (coming soon)</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.stat-value').forEach(el => {
+    const target = parseInt(el.dataset.count, 10);
+    const prefix = el.dataset.prefix || '';
+    const start = performance.now();
+    const duration = 1000;
+    function tick(now){
+      const p = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = prefix + Math.floor(eased * target).toLocaleString('en-IN');
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+
+  const grid = document.getElementById('listingGrid');
+  if (!grid) return;
+  const resultCount = document.getElementById('resultCount');
+  const sortBy = document.getElementById('sortBy');
+
+  async function loadListings(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    const rows = await (await fetch('/api/listings' + (qs ? '?' + qs : ''))).json();
+    render(rows);
+  }
+
+  function render(rows) {
+    if (!rows.length) {
+      grid.innerHTML = '<p class="muted">No rooms match your filters.</p>';
+      resultCount.textContent = '0 results';
+      return;
+    }
+    grid.innerHTML = rows.map(r => `
+      <div class="listing-card" data-open="${r.id}">
+        <div class="listing-media">
+          <img class="listing-img" src="${r.image || 'https://ui-avatars.com/api/?name=Room&background=dbe7f1&color=1e5f8c&size=400'}" alt="">
+          <span class="match-badge">${r.match}% match</span>
+        </div>
+        <div class="listing-body">
+          <div class="listing-title">${r.title}</div>
+          <div class="listing-loc"><i class="fas fa-location-dot"></i> ${r.area}, ${r.city}</div>
+          <div class="listing-tags">${(r.tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+          <div class="listing-footer">
+            <div class="rent">₹${r.rent.toLocaleString('en-IN')}<small>/mo</small></div>
+            <div class="card-actions">
+              <button class="card-btn request" data-id="${r.id}" data-stop="1"><i class="fas fa-paper-plane"></i> Request</button>
+              <button class="card-btn chat" data-owner="${r.owner_id}" data-stop="1"><i class="fas fa-comment"></i> Chat</button>
+            </div>
+          </div>
+        </div>
+      </div>`).join('');
+    resultCount.textContent = rows.length + ' result' + (rows.length > 1 ? 's' : '');
+
+    grid.querySelectorAll('.listing-card').forEach(card => {
+      card.addEventListener('click', e => {
+        if (e.target.closest('[data-stop]')) return;
+        window.openListingModal(card.dataset.open);
+      });
+    });
+    grid.querySelectorAll('.card-btn.request').forEach(b => {
+      b.addEventListener('click', async e => {
+        e.stopPropagation();
+        const res = await fetch('/api/requests', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ listing_id: b.dataset.id, message: 'I am interested in this room.' }),
+        });
+        const data = await res.json();
+        alert(data.ok ? 'Interest request sent!' : (data.error || 'Failed'));
+      });
+    });
+    grid.querySelectorAll('.card-btn.chat').forEach(b => {
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        window.location.href = '/messages/' + b.dataset.owner;
+      });
+    });
+  }
+
+  sortBy.addEventListener('change', () => loadListings({ sort: sortBy.value }));
+  document.getElementById('quickSearchForm').addEventListener('submit', e => {
+    e.preventDefault();
+    loadListings({
+      budget: document.getElementById('qsBudget').value,
+      gender: document.getElementById('qsGender').value,
+      type:   document.getElementById('qsType').value,
+      sort:   sortBy.value,
+    });
+  });
+  loadListings();
+});
+</script>
+{% endblock %}
