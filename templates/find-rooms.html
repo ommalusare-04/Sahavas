@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · Find Rooms{% endblock %}
+{% block page_title %}Find Rooms{% endblock %}
+{% block page_subtitle %}Search Pune rooms and connect with compatible seekers{% endblock %}
+{% block search_ph %}Search rooms, areas...{% endblock %}
+
+{% block extra_css %}
+<style>
+.filter-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.filter-actions{display:flex;gap:10px;grid-column:1/-1;flex-wrap:wrap}
+.seeker-filters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.seeker-card{display:flex;gap:12px;padding:14px;border:1px solid var(--border);border-radius:14px;background:#fff;transition:box-shadow .2s;flex-wrap:wrap}
+.seeker-card:hover{box-shadow:0 10px 24px -16px rgba(15,59,90,.4)}
+.seeker-avatar{width:56px;height:56px;border-radius:50%;flex-shrink:0}
+.seeker-info{flex:1;min-width:0}
+.seeker-name{font-weight:700;font-size:.94rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seeker-meta{font-size:.76rem;color:var(--muted);margin-top:4px;line-height:1.7}
+.seeker-meta i{width:14px;text-align:center;margin-right:5px;color:var(--primary)}
+.shared-badge{background:rgba(22,163,74,.15);color:#0f7a37;font-size:.65rem;font-weight:700;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.3px}
+.compat-badge{font-size:.72rem;font-weight:800;padding:3px 10px;border-radius:12px;letter-spacing:.2px}
+.compat-high{background:rgba(22,163,74,.15);color:#0f7a37}
+.compat-mid{background:rgba(245,158,11,.18);color:#a16207}
+.compat-low{background:rgba(220,38,38,.14);color:#991b1b}
+.compat-none{background:#eef4fa;color:var(--muted);font-weight:600}
+.compat-pills{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.pill-match{background:rgba(22,163,74,.1);color:#0f7a37;font-size:.65rem;padding:2px 7px;border-radius:8px;font-weight:600}
+.pill-mismatch{background:rgba(220,38,38,.08);color:#991b1b;font-size:.65rem;padding:2px 7px;border-radius:8px;font-weight:600}
+.empty-state{padding:20px;text-align:center;color:var(--muted);font-size:.88rem}
+.city-lock{background:#eef4fa;border-radius:8px;padding:8px 12px;display:inline-flex;align-items:center;gap:8px;font-size:.85rem;font-weight:600;color:var(--primary-dark);margin-bottom:14px}
+.city-lock i{color:var(--primary)}
+@media(max-width:1100px){.filter-grid,.seeker-filters{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.filter-grid,.seeker-filters{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-sliders"></i> Room Filters</h3>
+    <span class="pill">M3 · Compatibility Engine</span>
+  </div>
+  <div class="city-lock"><i class="fas fa-location-dot"></i> Serving Pune only</div>
+  <form class="filter-grid" id="filterForm">
+    <div class="field"><label>Area</label>
+      <select id="fArea">
+        <option value="">All Areas</option>
+        <option>Kothrud</option><option>Hinjewadi</option><option>Baner</option>
+        <option>Viman Nagar</option><option>Wakad</option><option>Koregaon Park</option>
+        <option>Aundh</option><option>Pimpri</option><option>Hadapsar</option><option>Kharadi</option>
+      </select>
+    </div>
+    <div class="field"><label>Max Budget</label>
+      <select id="fBudget"><option value="">Any</option>
+        <option value="5000">Under ₹5,000</option><option value="8000">₹5,000 – ₹8,000</option>
+        <option value="12000">₹8,000 – ₹12,000</option><option value="20000">₹12,000+</option>
+      </select>
+    </div>
+    <div class="field"><label>Room Type</label>
+      <select id="fType"><option value="">All Types</option><option>Single</option><option>Shared</option><option>PG</option><option>Flat</option></select>
+    </div>
+    <div class="field"><label>Gender</label>
+      <select id="fGender"><option value="">Any</option><option>Male</option><option>Female</option></select>
+    </div>
+    <div class="field"><label>Sort By</label>
+      <select id="fSort"><option value="match">Best Match</option><option value="rentLow">Rent: Low → High</option><option value="rentHigh">Rent: High → Low</option></select>
+    </div>
+    <div class="filter-actions">
+      <button type="submit" class="btn-primary"><i class="fas fa-magnifying-glass"></i> Apply Filters</button>
+      <button type="reset" class="btn-ghost"><i class="fas fa-rotate-left"></i> Reset</button>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-list"></i> Matching Rooms</h3><span class="pill" id="resultCount">0 results</span></div>
+  <div class="listing-grid" id="listingGrid"></div>
+</div>
+
+{% if current_user.role in ('seeker', 'admin') %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-users"></i> Seekers with Similar Interests</h3>
+    <span class="pill" id="seekerCount">0 seekers</span>
+  </div>
+  <p class="muted" style="margin-bottom:14px;font-size:.82rem">
+    Ranked by <strong>shared listings</strong> you both requested, then <strong>lifestyle compatibility</strong>.
+    Set your own lifestyle preferences in <a href="{{ url_for('settings') }}">Settings</a> for accurate matching.
+  </p>
+  <div class="seeker-filters" style="margin-bottom:16px">
+    <div class="field"><label>Area</label>
+      <select id="sArea"><option value="">All Areas</option>
+        <option>Kothrud</option><option>Hinjewadi</option><option>Baner</option>
+        <option>Viman Nagar</option><option>Wakad</option><option>Koregaon Park</option>
+        <option>Aundh</option><option>Pimpri</option><option>Hadapsar</option><option>Kharadi</option>
+      </select>
+    </div>
+    <div class="field"><label>Room Type</label>
+      <select id="sType"><option value="">Any Type</option><option>Single</option><option>Shared</option><option>PG</option><option>Flat</option></select>
+    </div>
+    <div class="field"><label>Max Budget</label>
+      <select id="sBudget"><option value="">Any</option>
+        <option value="5000">Under ₹5,000</option><option value="8000">₹5,000 – ₹8,000</option>
+        <option value="12000">₹8,000 – ₹12,000</option><option value="20000">₹12,000+</option>
+      </select>
+    </div>
+    <div class="field"><label>Min Compatibility</label>
+      <select id="sCompat"><option value="">Any</option>
+        <option value="40">40%+</option><option value="60">60%+</option>
+        <option value="75">75%+</option><option value="90">90%+</option>
+      </select>
+    </div>
+  </div>
+  <div id="seekerGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px"></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const FIELD_LABELS = {
+  cleanliness: 'Cleanliness',
+  sleep_schedule: 'Sleep',
+  food_habit: 'Food',
+  smoking: 'Smoking',
+  drinking: 'Drinking',
+  social_style: 'Social',
+  guests: 'Guests',
+  work_type: 'Work',
+  pets: 'Pets',
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  const grid = document.getElementById('listingGrid');
+  const resultCount = document.getElementById('resultCount');
+  const seekerGrid = document.getElementById('seekerGrid');
+  const seekerCount = document.getElementById('seekerCount');
+
+  // ---- Listings ----
+  async function loadListings(filters = {}) {
+    const params = new URLSearchParams();
+    if (filters.area)   params.set('area', filters.area);
+    if (filters.budget) params.set('budget', filters.budget);
+    if (filters.gender) params.set('gender', filters.gender);
+    if (filters.type)   params.set('type', filters.type);
+    if (filters.sort)   params.set('sort', filters.sort);
+    const rows = await (await fetch('/api/listings?' + params)).json();
+    if (!rows.length) {
+      grid.innerHTML = '<p class="muted">No rooms match your filters.</p>';
+      resultCount.textContent = '0 results';
+      return;
+    }
+    grid.innerHTML = rows.map(r => `
+      <div class="listing-card" data-open="${r.id}">
+        <div class="listing-media">
+          <img class="listing-img" src="${r.image || 'https://ui-avatars.com/api/?name=Room&background=dbe7f1&color=1e5f8c&size=400'}" alt="">
+          <span class="match-badge">${r.match}% match</span>
+        </div>
+        <div class="listing-body">
+          <div class="listing-title">${r.title}</div>
+          <div class="listing-loc"><i class="fas fa-location-dot"></i> ${r.area}, ${r.city}</div>
+          <div class="listing-tags">${(r.tags||[]).map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+          <div class="listing-footer">
+            <div class="rent">₹${r.rent.toLocaleString('en-IN')}<small>/mo</small></div>
+            <div class="card-actions">
+              <button class="card-btn request" data-id="${r.id}" data-stop="1"><i class="fas fa-paper-plane"></i> Request</button>
+              <button class="card-btn chat" data-owner="${r.owner_id}" data-stop="1"><i class="fas fa-comment"></i> Chat</button>
+            </div>
+          </div>
+        </div>
+      </div>`).join('');
+    resultCount.textContent = rows.length + ' result' + (rows.length > 1 ? 's' : '');
+    grid.querySelectorAll('.listing-card').forEach(card => {
+      card.addEventListener('click', e => {
+        if (e.target.closest('[data-stop]')) return;
+        window.openListingModal(card.dataset.open);
+      });
+    });
+    grid.querySelectorAll('.card-btn.request').forEach(b => {
+      b.addEventListener('click', async e => {
+        e.stopPropagation();
+        const res = await fetch('/api/requests', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ listing_id: b.dataset.id, message: 'Interested in this room.' }),
+        });
+        const data = await res.json();
+        alert(data.ok ? 'Interest request sent!' : (data.error || 'Failed'));
+      });
+    });
+    grid.querySelectorAll('.card-btn.chat').forEach(b => {
+      b.addEventListener('click', e => {
+        e.stopPropagation();
+        window.location.href = '/messages/' + b.dataset.owner;
+      });
+    });
+  }
+
+  // ---- Seekers ----
+  async function loadSeekers(filters = {}) {
+    if (!seekerGrid) return;
+    const params = new URLSearchParams();
+    if (filters.area)      params.set('area', filters.area);
+    if (filters.room_type) params.set('room_type', filters.room_type);
+    if (filters.budget)    params.set('budget', filters.budget);
+    if (filters.min_compat) params.set('min_compat', filters.min_compat);
+    const seekers = await (await fetch('/api/seekers?' + params)).json();
+    renderSeekers(seekers);
+  }
+
+  function renderSeekers(seekers) {
+    if (!seekers.length) {
+      seekerGrid.innerHTML = '<p class="empty-state">No other seekers match these filters yet. Try broadening the area or budget.</p>';
+      seekerCount.textContent = '0 seekers';
+      return;
+    }
+    seekerGrid.innerHTML = seekers.map(s => {
+      const areasText = s.areas.length ? s.areas.slice(0, 3).join(', ') + (s.areas.length > 3 ? '…' : '') : '—';
+      const typesText = s.room_types.length ? s.room_types.join(', ') : '—';
+      const budgetText = s.budget_min
+        ? '₹' + s.budget_min.toLocaleString('en-IN') +
+          (s.budget_max !== s.budget_min ? '–₹' + s.budget_max.toLocaleString('en-IN') : '')
+        : '—';
+      const sharedBadge = s.shared_count > 0
+        ? `<span class="shared-badge">${s.shared_count} shared listing${s.shared_count > 1 ? 's' : ''}</span>`
+        : '';
+
+      let compatBadge;
+      if (s.compatibility === null || s.compatibility === undefined) {
+        compatBadge = `<span class="compat-badge compat-none" title="Set your lifestyle in Settings">No profile</span>`;
+      } else {
+        const cls = s.compatibility >= 70 ? 'compat-high'
+                  : s.compatibility >= 40 ? 'compat-mid'
+                  : 'compat-low';
+        compatBadge = `<span class="compat-badge ${cls}">${s.compatibility}% match</span>`;
+      }
+
+      const matchPills = (s.compat_matches || []).map(f =>
+        `<span class="pill-match">✓ ${FIELD_LABELS[f] || f}</span>`).join('');
+      const mismatchPills = (s.compat_mismatches || []).map(f =>
+        `<span class="pill-mismatch">✗ ${FIELD_LABELS[f] || f}</span>`).join('');
+      const pillsHtml = (matchPills || mismatchPills)
+        ? `<div class="compat-pills">${matchPills}${mismatchPills}</div>` : '';
+
+      return `
+        <div class="seeker-card">
+          <img class="seeker-avatar" src="${s.avatar}" alt="">
+          <div class="seeker-info">
+            <div class="seeker-name">${s.name} ${sharedBadge} ${compatBadge}</div>
+            <div class="seeker-meta">
+              <div><i class="fas fa-location-dot"></i>${areasText}</div>
+              <div><i class="fas fa-house"></i>${typesText} · ${budgetText}</div>
+              <div><i class="fas fa-paper-plane"></i>${s.interest_count} interest${s.interest_count === 1 ? '' : 's'}</div>
+            </div>
+            ${pillsHtml}
+          </div>
+          <button class="card-btn chat" data-peer="${s.id}" style="align-self:flex-start"><i class="fas fa-comment"></i> Connect</button>
+        </div>`;
+    }).join('');
+    seekerCount.textContent = seekers.length + ' seeker' + (seekers.length > 1 ? 's' : '');
+    seekerGrid.querySelectorAll('.card-btn.chat').forEach(b => {
+      b.addEventListener('click', () => window.location.href = '/messages/' + b.dataset.peer);
+    });
+  }
+
+  // ---- Wiring ----
+  document.getElementById('filterForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const filters = {
+      area:   document.getElementById('fArea').value,
+      budget: document.getElementById('fBudget').value,
+      gender: document.getElementById('fGender').value,
+      type:   document.getElementById('fType').value,
+      sort:   document.getElementById('fSort').value,
+    };
+    loadListings(filters);
+    if (seekerGrid) {
+      document.getElementById('sArea').value   = filters.area || '';
+      document.getElementById('sBudget').value = filters.budget || '';
+      document.getElementById('sType').value   = filters.type || '';
+      loadSeekers({ area: filters.area, room_type: filters.type, budget: filters.budget,
+                    min_compat: document.getElementById('sCompat').value });
+    }
+  });
+  document.getElementById('filterForm').addEventListener('reset', () => setTimeout(() => {
+    loadListings({});
+    if (seekerGrid) {
+      ['sArea','sBudget','sType','sCompat'].forEach(id => document.getElementById(id).value = '');
+      loadSeekers({});
+    }
+  }, 0));
+  if (seekerGrid) {
+    ['sArea','sType','sBudget','sCompat'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => {
+        loadSeekers({
+          area: document.getElementById('sArea').value,
+          room_type: document.getElementById('sType').value,
+          budget: document.getElementById('sBudget').value,
+          min_compat: document.getElementById('sCompat').value,
+        });
+      });
+    });
+  }
+  document.getElementById('fSort').addEventListener('change',
+    () => document.getElementById('filterForm').dispatchEvent(new Event('submit')));
+
+  loadListings({});
+  loadSeekers({});
+});
+</script>
+{% endblock %}
