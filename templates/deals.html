@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · Deals{% endblock %}
+{% block page_title %}Deals{% endblock %}
+{% block page_subtitle %}{{ 'Review requests and confirm deals' if current_user.role == 'owner' else 'Track your requests and confirm deals' }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.deal-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px}
+.deal-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.seeker-avatar{width:56px;height:56px;border-radius:50%;flex-shrink:0;border:2px solid var(--border)}
+.seeker-block{flex:1;min-width:0}
+.seeker-name{font-size:.98rem;font-weight:700;margin-bottom:3px}
+.seeker-name .shared-badge{background:rgba(22,163,74,.15);color:#0f7a37;font-size:.65rem;font-weight:700;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.3px;margin-left:6px;vertical-align:middle}
+.listing-line{font-size:.82rem;color:var(--muted);margin-bottom:2px}
+.listing-line strong{color:var(--text);font-weight:600}
+.rent-tag{font-size:.9rem;font-weight:700;color:var(--primary-dark);margin-top:2px}
+
+.seeker-bio{background:#f8fafd;border-left:3px solid var(--primary);border-radius:8px;padding:10px 12px;font-size:.83rem;line-height:1.5;color:var(--text);margin:12px 0;font-style:italic}
+
+.lifestyle-pills{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.ls-pill{display:inline-flex;align-items:center;gap:5px;background:#f0f7fc;color:var(--primary-dark);font-size:.75rem;font-weight:600;padding:5px 10px;border-radius:16px;border:1px solid rgba(30,95,140,.15)}
+.ls-pill i{color:var(--primary);font-size:.7rem}
+.ls-pill .ls-key{color:var(--muted);font-weight:500;font-size:.68rem;text-transform:uppercase;letter-spacing:.3px;margin-right:2px}
+.no-profile-note{font-size:.78rem;color:var(--muted);font-style:italic;padding:6px 0}
+
+.status-banner{border-radius:10px;padding:10px 14px;font-size:.82rem;font-weight:500;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.status-banner.pending{background:rgba(245,158,11,.1);color:#a16207}
+.status-banner.accepted{background:rgba(30,95,140,.1);color:var(--primary)}
+.status-banner.confirmed{background:rgba(22,163,74,.12);color:#0f7a37}
+.status-banner.rejected{background:rgba(220,38,38,.1);color:#991b1b}
+
+.deal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)}
+.btn-confirm{background:linear-gradient(135deg,#16a34a,#0f7a37);color:#fff;border:none;border-radius:10px;padding:11px 20px;font-size:.88rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;box-shadow:0 8px 20px -10px rgba(22,163,74,.6);transition:transform .15s;font-family:inherit}
+.btn-confirm:hover{transform:translateY(-1px)}
+.btn-decline{background:#fff;border:1px solid rgba(220,38,38,.4);color:var(--red);border-radius:10px;padding:11px 20px;font-size:.88rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:all .15s;font-family:inherit}
+.btn-decline:hover{background:rgba(220,38,38,.06);border-color:var(--red)}
+.btn-waiting{background:#f8fafd;border:1px solid var(--border);color:var(--muted);border-radius:10px;padding:11px 20px;font-size:.85rem;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:default}
+
+.confirmed-card{border-left:4px solid var(--green);background:linear-gradient(90deg,rgba(22,163,74,.05),#fff)}
+.confirm-progress{display:flex;gap:20px;flex-wrap:wrap;margin:10px 0;padding:10px 14px;background:#f8fafd;border-radius:10px;font-size:.8rem;font-weight:600}
+.confirm-progress .done{color:var(--green)}
+.confirm-progress .todo{color:var(--orange)}
+
+.empty-state{color:var(--muted);font-size:.88rem;padding:20px;text-align:center}
+
+@media(max-width:560px){.seeker-avatar{width:44px;height:44px}.deal-card{padding:12px}}
+</style>
+{% endblock %}
+
+{% block content %}
+
+{% set LS = [
+  ('cleanliness',   'fas fa-broom',          'Cleanliness'),
+  ('sleep_schedule','fas fa-moon',           'Sleep'),
+  ('food_habit',    'fas fa-utensils',       'Food'),
+  ('smoking',       'fas fa-smog',           'Smoking'),
+  ('drinking',      'fas fa-wine-glass',     'Drinking'),
+  ('social_style',  'fas fa-user-group',     'Social'),
+  ('guests',        'fas fa-door-open',      'Guests'),
+  ('work_type',     'fas fa-briefcase',      'Work'),
+  ('pets',          'fas fa-paw',            'Pets'),
+] %}
+
+{% if current_user.role == 'owner' %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-inbox"></i> Incoming Requests</h3>
+    <span class="pill">{{ incoming|length }} pending / accepted</span>
+  </div>
+
+  {% if not incoming %}
+    <p class="empty-state">No requests yet. When a seeker sends interest, you'll see their full profile here.</p>
+  {% else %}
+
+    {% for r in incoming %}
+      <div class="deal-card">
+
+        <div class="deal-head">
+          <img class="seeker-avatar"
+               src="{{ r.seeker_avatar or 'https://ui-avatars.com/api/?name=' + r.seeker_name.replace(' ','+') + '&background=1e5f8c&color=fff&size=56' }}"
+               alt="{{ r.seeker_name }}">
+          <div class="seeker-block">
+            <div class="seeker-name">{{ r.seeker_name }}</div>
+            <div class="listing-line">wants <strong>{{ r.title }}</strong></div>
+            <div class="listing-line">
+              <i class="fas fa-location-dot"></i> {{ r.area }}, {{ r.city }} ·
+              <span class="rent-tag">₹{{ "{:,}".format(r.rent) }}/mo</span>
+            </div>
+            <div class="listing-line" style="font-size:.76rem">
+              requested {{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}
+            </div>
+          </div>
+        </div>
+
+        {% if r.seeker_bio %}
+          <div class="seeker-bio">"{{ r.seeker_bio }}"</div>
+        {% endif %}
+
+        {% set has_any_ls = r.seeker_cleanliness or r.seeker_sleep or r.seeker_food or r.seeker_smoking or r.seeker_drinking or r.seeker_social or r.seeker_guests or r.seeker_work or r.seeker_pets %}
+        {% if has_any_ls %}
+          <div class="lifestyle-pills">
+            {% for key, icon, label in LS %}
+              {% set val = r['seeker_' + ('sleep' if key == 'sleep_schedule' else 'food' if key == 'food_habit' else 'social' if key == 'social_style' else 'work' if key == 'work_type' else key)] %}
+              {% if val %}
+                <span class="ls-pill">
+                  <i class="{{ icon }}"></i>
+                  <span class="ls-key">{{ label }}</span> {{ val }}
+                </span>
+              {% endif %}
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="no-profile-note">This seeker hasn't filled their lifestyle profile yet.</p>
+        {% endif %}
+
+        {% if r.message %}
+          <div style="background:#f8fafd;border-radius:8px;padding:10px 12px;font-size:.82rem;color:var(--text);margin-bottom:12px">
+            <i class="fas fa-quote-left" style="color:var(--muted);font-size:.7rem;margin-right:4px"></i>
+            {{ r.message }}
+          </div>
+        {% endif %}
+
+        {% if r.deal_id and r.deal_status == 'pending' %}
+          <div class="confirm-progress">
+            <span class="{{ 'done' if r.owner_confirmed else 'todo' }}">
+              {% if r.owner_confirmed %}✓{% else %}⏳{% endif %} You
+            </span>
+            <span class="{{ 'done' if r.seeker_confirmed else 'todo' }}">
+              {% if r.seeker_confirmed %}✓{% else %}⏳{% endif %} Seeker
+            </span>
+          </div>
+        {% endif %}
+
+        {% if r.status == 'pending' %}
+          <div class="status-banner pending">
+            <i class="fas fa-clock"></i>
+            Pending your decision. Confirm to proceed — the seeker will then need to confirm their side.
+          </div>
+        {% elif r.status == 'accepted' and r.deal_status == 'pending' %}
+          <div class="status-banner accepted">
+            <i class="fas fa-hourglass-half"></i>
+            You confirmed · waiting for the seeker to confirm on their side.
+          </div>
+        {% endif %}
+
+        <div class="deal-actions">
+          {% if r.status == 'pending' %}
+            <button class="btn-confirm accept-btn" data-id="{{ r.id }}">
+              <i class="fas fa-handshake"></i> Confirm Deal
+            </button>
+            <button class="btn-decline reject-btn" data-id="{{ r.id }}">
+              <i class="fas fa-xmark"></i> Decline
+            </button>
+          {% elif r.status == 'accepted' and r.deal_status == 'pending' %}
+            <span class="btn-waiting">
+              <i class="fas fa-hourglass-half"></i> Waiting for seeker to confirm…
+            </span>
+          {% endif %}
+        </div>
+
+      </div>
+    {% endfor %}
+
+  {% endif %}
+</div>
+
+{% else %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-paper-plane"></i> My Requests</h3>
+    <span class="pill">{{ outgoing|length }} total</span>
+  </div>
+
+  {% if not outgoing %}
+    <p class="empty-state">No requests yet. Head to <a href="{{ url_for('find_rooms') }}">Find Rooms</a> to send interest.</p>
+  {% else %}
+
+    {% for r in outgoing %}
+      <div class="deal-card">
+        <div class="seeker-block" style="margin-bottom:10px">
+          <div class="seeker-name">{{ r.title }}</div>
+          <div class="listing-line">owner <strong>{{ r.owner_name }}</strong></div>
+          <div class="listing-line">
+            <i class="fas fa-location-dot"></i> {{ r.area }}, {{ r.city }} ·
+            <span class="rent-tag">₹{{ "{:,}".format(r.rent) }}/mo</span>
+          </div>
+          <div class="listing-line" style="font-size:.76rem">
+            requested {{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}
+          </div>
+        </div>
+
+        {% if r.deal_id and r.deal_status == 'pending' %}
+          <div class="confirm-progress">
+            <span class="{{ 'done' if r.owner_confirmed else 'todo' }}">
+              {% if r.owner_confirmed %}✓{% else %}⏳{% endif %} Owner
+            </span>
+            <span class="{{ 'done' if r.seeker_confirmed else 'todo' }}">
+              {% if r.seeker_confirmed %}✓{% else %}⏳{% endif %} You
+            </span>
+          </div>
+        {% endif %}
+
+        {% if r.status == 'pending' %}
+          <div class="status-banner pending">
+            <i class="fas fa-clock"></i> Waiting for owner to review your request.
+          </div>
+        {% elif r.status == 'accepted' and r.deal_status == 'pending' and not r.seeker_confirmed %}
+          <div class="status-banner accepted">
+            <i class="fas fa-check-circle"></i>
+            Owner has confirmed! Click Confirm Deal to finalize the booking.
+          </div>
+        {% elif r.status == 'accepted' and r.seeker_confirmed %}
+          <div class="status-banner accepted">
+            <i class="fas fa-hourglass-half"></i> You confirmed · waiting for owner…
+          </div>
+        {% elif r.status == 'rejected' %}
+          <div class="status-banner rejected">
+            <i class="fas fa-xmark-circle"></i> Owner declined this request.
+          </div>
+        {% endif %}
+
+        <div class="deal-actions">
+          {% if r.status == 'accepted' and r.deal_id and r.deal_status == 'pending' and not r.seeker_confirmed %}
+            <button class="btn-confirm seeker-confirm" data-deal="{{ r.deal_id }}">
+              <i class="fas fa-handshake"></i> Confirm Deal
+            </button>
+          {% elif r.status == 'accepted' and r.seeker_confirmed %}
+            <span class="btn-waiting">
+              <i class="fas fa-hourglass-half"></i> Waiting for owner…
+            </span>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-trophy"></i> Successful Deals</h3>
+    <span class="pill">{{ confirmed|length }} completed</span>
+  </div>
+
+  {% if not confirmed %}
+    <p class="empty-state">No confirmed deals yet. Both parties must confirm before a deal finalizes.</p>
+  {% else %}
+    {% for d in confirmed %}
+      <div class="deal-card confirmed-card">
+        <div class="deal-head">
+          <div class="seeker-block">
+            <div class="seeker-name">{{ d.title }}</div>
+            <div class="listing-line">
+              <i class="fas fa-location-dot"></i> {{ d.area }}, {{ d.city }} ·
+              <span class="rent-tag">₹{{ "{:,}".format(d.rent) }}/mo</span>
+            </div>
+            <div class="listing-line">{{ d.seeker_name }} ↔ {{ d.owner_name }}</div>
+            <div class="listing-line" style="font-size:.76rem">
+              confirmed on {{ d.confirmed_at.strftime('%d %b %Y, %I:%M %p') }}
+            </div>
+          </div>
+          <div>
+            <span class="status-banner confirmed" style="margin:0">
+              <i class="fas fa-circle-check"></i> Deal complete
+            </span>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  async function updateRequest(id, status) {
+    if (status === 'accepted' &&
+        !confirm('Confirm this deal? This will accept the request and mark you as confirmed. The seeker will still need to confirm their side.')) {
+      return;
+    }
+    if (status === 'rejected' &&
+        !confirm('Decline this request? The seeker will be notified.')) {
+      return;
+    }
+    const res = await fetch('/api/requests/' + id, {
+      method: 'PATCH', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    if (!data.ok) return alert(data.error || 'Failed');
+    if (status === 'accepted') {
+      alert('✓ You confirmed the deal. The seeker has been notified and must confirm their side.');
+    } else {
+      alert('Request declined.');
+    }
+    location.reload();
+  }
+
+  document.querySelectorAll('.accept-btn').forEach(b =>
+    b.addEventListener('click', () => updateRequest(b.dataset.id, 'accepted')));
+  document.querySelectorAll('.reject-btn').forEach(b =>
+    b.addEventListener('click', () => updateRequest(b.dataset.id, 'rejected')));
+
+  async function confirmDeal(dealId) {
+    if (!confirm('Confirm this deal? Both parties must confirm before the room becomes unavailable.')) return;
+    const res = await fetch('/api/deals/' + dealId + '/confirm', { method: 'POST' });
+    const data = await res.json();
+    if (!data.ok) return alert(data.error || 'Failed');
+    alert(data.finalized
+      ? '🎉 Deal confirmed by both parties! The room is now marked as booked.'
+      : '✓ Your confirmation recorded. Waiting for the other party…');
+    location.reload();
+  }
+  document.querySelectorAll('.seeker-confirm').forEach(b =>
+    b.addEventListener('click', () => confirmDeal(b.dataset.deal)));
+});
+</script>
+{% endblock %}
