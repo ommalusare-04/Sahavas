@@ -30,6 +30,45 @@ LIFESTYLE_VALID = {
     "pets":           ["No Pets", "Pet Friendly", "Have Pets"],
 }
 
+LIFESTYLE_ORDINAL = {
+    "cleanliness":    ["Very Tidy", "Tidy", "Relaxed", "Messy"],
+    "sleep_schedule": ["Early Bird", "Flexible", "Night Owl"],
+    "smoking":        ["Non-Smoker", "Occasional", "Regular"],
+    "drinking":       ["Never", "Socially", "Regularly"],
+    "social_style":   ["Introvert", "Balanced", "Extrovert"],
+    "guests":         ["Rarely", "Sometimes", "Often"],
+}
+
+LIFESTYLE_MATRIX = {
+    "food_habit": {
+        ("Veg","Veg"):100, ("Non-Veg","Non-Veg"):100,
+        ("Eggetarian","Eggetarian"):100, ("Vegan","Vegan"):100,
+        ("Veg","Eggetarian"):75, ("Veg","Vegan"):85,
+        ("Non-Veg","Eggetarian"):50, ("Veg","Non-Veg"):30,
+        ("Non-Veg","Vegan"):20, ("Eggetarian","Vegan"):65,
+    },
+    "work_type": {
+        ("Student","Student"):100,
+        ("Working Professional","Working Professional"):100,
+        ("Freelancer","Freelancer"):100,
+        ("Other","Other"):100,
+        ("Student","Freelancer"):65,
+        ("Working Professional","Freelancer"):75,
+        ("Student","Working Professional"):50,
+        ("Other","Freelancer"):65,
+        ("Student","Other"):50,
+        ("Working Professional","Other"):60,
+    },
+    "pets": {
+        ("No Pets","No Pets"):100,
+        ("Pet Friendly","Pet Friendly"):100,
+        ("Have Pets","Have Pets"):100,
+        ("Pet Friendly","No Pets"):60,
+        ("Pet Friendly","Have Pets"):80,
+        ("No Pets","Have Pets"):30,
+    },
+}
+
 
 # ============ DB helpers ============
 def get_db():
@@ -161,6 +200,46 @@ def clean_lifestyle(form):
     return out
 
 
+# ============ Compatibility engine ============
+def has_lifestyle_profile(u):
+    if not u:
+        return False
+    filled = sum(1 for f in LIFESTYLE_VALID if u.get(f))
+    return filled >= 6
+
+
+def compute_compat(a, b):
+    if not a or not b:
+        return None, [], []
+    scores, matches, mismatches = [], [], []
+
+    for field, order in LIFESTYLE_ORDINAL.items():
+        va, vb = a.get(field), b.get(field)
+        if va in order and vb in order:
+            d = abs(order.index(va) - order.index(vb))
+            s = max(0, 100 - d * 35)
+            scores.append(s)
+            if d == 0:
+                matches.append(field)
+            elif d >= 2:
+                mismatches.append(field)
+
+    for field, matrix in LIFESTYLE_MATRIX.items():
+        va, vb = a.get(field), b.get(field)
+        key = (va, vb) if (va, vb) in matrix else (vb, va) if (vb, va) in matrix else None
+        if key:
+            s = matrix[key]
+            scores.append(s)
+            if s >= 90:
+                matches.append(field)
+            elif s <= 40:
+                mismatches.append(field)
+
+    if not scores:
+        return None, [], []
+    return round(sum(scores) / len(scores)), matches, mismatches
+
+
 # ============ Auth routes ============
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -254,6 +333,138 @@ def dashboard():
         personal_deals=personal,
         recent_deals=recent_deals,
     )
+
+
+# ============ Find Rooms ============
+@app.route("/find-rooms")
+@login_required
+def find_rooms():
+    return render_template("find-rooms.html")
+
+
+@app.route("/api/listings")
+@login_required
+def api_listings():
+    sql = "SELECT * FROM listings WHERE is_active=1 AND city=%s"
+    params = [SCOPE_CITY]
+    area   = request.args.get("area")
+    budget = request.args.get("budget", type=int)
+    gender = request.args.get("gender")
+    rtype  = request.args.get("type")
+    sort   = request.args.get("sort", "match")
+
+    if area:   sql += " AND area=%s";    params.append(area)
+    if budget: sql += " AND rent<=%s";   params.append(budget)
+    if gender: sql += " AND (gender=%s OR gender='Any')"; params.append(gender)
+    if rtype:  sql += " AND room_type=%s"; params.append(rtype)
+
+    sql += " ORDER BY " + {"rentLow": "rent ASC", "rentHigh": "rent DESC",
+                           "match": "id DESC"}.get(sort, "id DESC")
+
+    rows = query(sql, params)
+    for r in rows:
+        r["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
+        r["match"] = 70 + (r["id"] * 7) % 30
+        r["tags"] = [t.strip() for t in (r.get("tags") or "").split(",") if t.strip()]
+        media = query(
+            "SELECT url, media_type FROM listing_media "
+            "WHERE listing_id=%s ORDER BY sort_order, id", (r["id"],))
+        if media:
+            r["media"] = media
+            r["image"] = next((m["url"] for m in media if m["media_type"] == "image"),
+                              r.get("image") or "")
+        else:
+            r["media"] = [{"url": r["image"], "media_type": "image"}] if r["image"] else []
+    return jsonify(rows)
+
+
+@app.route("/api/seekers")
+@login_required
+def api_seekers():
+    uid = session["user_id"]
+    area       = request.args.get("area")
+    rtype      = request.args.get("room_type")
+    budget     = request.args.get("budget", type=int)
+    min_compat = request.args.get("min_compat", type=int)
+
+    me = current_user()
+    my_rows = query("""
+        SELECT DISTINCT r.listing_id FROM requests r
+        JOIN listings l ON l.id=r.listing_id
+        WHERE r.seeker_id=%s AND l.city=%s
+    """, (uid, SCOPE_CITY))
+    my_listing_ids = {r["listing_id"] for r in my_rows}
+
+    sql = """
+        SELECT u.id, u.name, u.avatar,
+               u.cleanliness, u.sleep_schedule, u.food_habit, u.smoking, u.drinking,
+               u.social_style, u.guests, u.work_type, u.pets, u.bio,
+          (SELECT COUNT(DISTINCT r.listing_id) FROM requests r
+            JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS interest_count,
+          (SELECT GROUP_CONCAT(DISTINCT l.area ORDER BY l.area SEPARATOR ', ')
+            FROM requests r JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS areas,
+          (SELECT GROUP_CONCAT(DISTINCT l.room_type ORDER BY l.room_type SEPARATOR ', ')
+            FROM requests r JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS room_types,
+          (SELECT MIN(l.rent) FROM requests r JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS budget_min,
+          (SELECT MAX(l.rent) FROM requests r JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS budget_max,
+          (SELECT GROUP_CONCAT(DISTINCT r.listing_id) FROM requests r
+            JOIN listings l ON l.id=r.listing_id
+            WHERE r.seeker_id=u.id AND l.city=%s) AS listing_ids
+        FROM users u
+        WHERE u.id != %s AND u.role = 'seeker'
+          AND EXISTS (SELECT 1 FROM requests r JOIN listings l ON l.id=r.listing_id
+                      WHERE r.seeker_id=u.id AND l.city=%s)
+    """
+    params = [SCOPE_CITY] * 6 + [uid, SCOPE_CITY]
+
+    if area:
+        sql += """ AND EXISTS (SELECT 1 FROM requests r JOIN listings l ON l.id=r.listing_id
+                      WHERE r.seeker_id=u.id AND l.city=%s AND l.area=%s)"""
+        params.extend([SCOPE_CITY, area])
+    if rtype:
+        sql += """ AND EXISTS (SELECT 1 FROM requests r JOIN listings l ON l.id=r.listing_id
+                      WHERE r.seeker_id=u.id AND l.city=%s AND l.room_type=%s)"""
+        params.extend([SCOPE_CITY, rtype])
+    if budget:
+        sql += """ AND EXISTS (SELECT 1 FROM requests r JOIN listings l ON l.id=r.listing_id
+                      WHERE r.seeker_id=u.id AND l.city=%s AND l.rent <= %s)"""
+        params.extend([SCOPE_CITY, budget])
+
+    rows = query(sql, params)
+
+    from urllib.parse import quote_plus
+    for r in rows:
+        r["areas"] = [a.strip() for a in (r.get("areas") or "").split(",") if a.strip()]
+        r["room_types"] = [t.strip() for t in (r.get("room_types") or "").split(",") if t.strip()]
+        ids = {int(x) for x in (r.pop("listing_ids", "") or "").split(",") if x.strip().isdigit()}
+        r["shared_count"] = len(my_listing_ids & ids)
+
+        score, matches, mismatches = compute_compat(me, r)
+        r["compatibility"]     = score
+        r["compat_matches"]    = matches
+        r["compat_mismatches"] = mismatches
+        r["has_profile"]       = has_lifestyle_profile(r)
+
+        if not r["avatar"]:
+            r["avatar"] = (
+                f"https://ui-avatars.com/api/?name={quote_plus(r['name'])}"
+                f"&background=1e5f8c&color=fff&size=44"
+            )
+
+    if min_compat is not None:
+        rows = [r for r in rows if (r["compatibility"] or 0) >= min_compat]
+
+    rows.sort(key=lambda r: (-r["shared_count"],
+                             -(r["compatibility"] or -1),
+                             -r["interest_count"]))
+    rows = rows[:40]
+
+    return jsonify(rows)
 
 
 if __name__ == "__main__":
