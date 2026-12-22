@@ -298,7 +298,6 @@ def logout():
 def dashboard():
     uid, role = session["user_id"], session["role"]
 
-    # Global stats
     stats = {
         "total_listings":   query("SELECT COUNT(*) c FROM listings", one=True)["c"],
         "available_rooms":  query("SELECT COUNT(*) c FROM listings WHERE is_active=1", one=True)["c"],
@@ -308,13 +307,11 @@ def dashboard():
             one=True)["a"] or 0),
     }
 
-    # Personal confirmed-deals count
     personal = query(
         "SELECT COUNT(*) c FROM deals WHERE %s=%%s AND status='confirmed'"
         % ("owner_id" if role == "owner" else "seeker_id"),
         (uid,), one=True)["c"]
 
-    # Recent confirmed deals (public feed)
     recent_deals = query("""
         SELECT d.*, l.title, l.city, l.area, l.rent,
                s.name AS seeker_name, o.name AS owner_name
@@ -465,6 +462,192 @@ def api_seekers():
     rows = rows[:40]
 
     return jsonify(rows)
+
+
+# ============ Deals Page ============
+@app.route("/deals")
+@login_required
+def deals_page():
+    uid, role = session["user_id"], session["role"]
+
+    if role == "owner":
+        incoming = query("""
+            SELECT r.*, l.title, l.city, l.area, l.rent,
+                   u.name AS seeker_name, u.avatar AS seeker_avatar,
+                   u.cleanliness AS seeker_cleanliness,
+                   u.sleep_schedule AS seeker_sleep,
+                   u.food_habit AS seeker_food,
+                   u.smoking AS seeker_smoking,
+                   u.drinking AS seeker_drinking,
+                   u.social_style AS seeker_social,
+                   u.guests AS seeker_guests,
+                   u.work_type AS seeker_work,
+                   u.pets AS seeker_pets,
+                   u.bio AS seeker_bio,
+                   d.id AS deal_id, d.owner_confirmed, d.seeker_confirmed,
+                   d.status AS deal_status, d.confirmed_at
+            FROM requests r
+            JOIN listings l ON l.id = r.listing_id
+            JOIN users u ON u.id = r.seeker_id
+            LEFT JOIN deals d ON d.request_id = r.id
+            WHERE r.owner_id = %s AND r.status IN ('pending','accepted')
+            ORDER BY r.created_at DESC
+        """, (uid,))
+        outgoing = []
+        confirmed = query("""
+            SELECT d.*, l.title, l.city, l.area, l.rent,
+                   s.name AS seeker_name, o.name AS owner_name
+            FROM deals d
+            JOIN listings l ON l.id=d.listing_id
+            JOIN users s ON s.id=d.seeker_id
+            JOIN users o ON o.id=d.owner_id
+            WHERE d.owner_id=%s AND d.status='confirmed'
+            ORDER BY d.confirmed_at DESC
+        """, (uid,))
+    else:
+        incoming = []
+        outgoing = query("""
+            SELECT r.*, l.title, l.city, l.area, l.rent, u.name AS owner_name,
+                   d.id AS deal_id, d.owner_confirmed, d.seeker_confirmed,
+                   d.status AS deal_status, d.confirmed_at
+            FROM requests r
+            JOIN listings l ON l.id=r.listing_id
+            JOIN users u ON u.id=r.owner_id
+            LEFT JOIN deals d ON d.request_id=r.id
+            WHERE r.seeker_id=%s AND r.status IN ('pending','accepted','rejected')
+            ORDER BY r.created_at DESC
+        """, (uid,))
+        confirmed = query("""
+            SELECT d.*, l.title, l.city, l.area, l.rent,
+                   s.name AS seeker_name, o.name AS owner_name
+            FROM deals d
+            JOIN listings l ON l.id=d.listing_id
+            JOIN users s ON s.id=d.seeker_id
+            JOIN users o ON o.id=d.owner_id
+            WHERE d.seeker_id=%s AND d.status='confirmed'
+            ORDER BY d.confirmed_at DESC
+        """, (uid,))
+
+    return render_template("deals.html", incoming=incoming,
+                           outgoing=outgoing, confirmed=confirmed)
+
+
+# ============ Requests API ============
+@app.route("/api/requests", methods=["POST"])
+@login_required
+def api_create_request():
+    d = request.get_json() or {}
+    lid = d.get("listing_id")
+    if not lid:
+        return jsonify(ok=False, error="listing_id required"), 400
+
+    listing = query("SELECT owner_id, is_active FROM listings WHERE id=%s",
+                    (lid,), one=True)
+    if not listing:
+        return jsonify(ok=False, error="Listing not found"), 404
+    if not listing["is_active"]:
+        return jsonify(ok=False, error="This room is no longer available."), 400
+    if listing["owner_id"] == session["user_id"]:
+        return jsonify(ok=False, error="Cannot request your own listing"), 400
+
+    already = query("""SELECT id FROM requests WHERE listing_id=%s AND seeker_id=%s
+                       AND status IN ('pending','accepted','confirmed')""",
+                    (lid, session["user_id"]), one=True)
+    if already:
+        return jsonify(ok=False, error="You already have an active request."), 400
+
+    execute("INSERT INTO requests (listing_id,seeker_id,owner_id,message) "
+            "VALUES (%s,%s,%s,%s)",
+            (lid, session["user_id"], listing["owner_id"], d.get("message", "")))
+    return jsonify(ok=True)
+
+
+@app.route("/api/requests/<int:rid>", methods=["PATCH"])
+@login_required
+@role_required("owner", "admin")
+def api_update_request(rid):
+    """
+    Owner confirms or declines a pending request.
+    'accepted'  → creates deal with owner_confirmed=1, seeker_confirmed=0
+                  (owner's confirm = their accept action; seeker still must confirm)
+    'rejected'  → marks request rejected, no deal created
+    """
+    status = (request.get_json() or {}).get("status")
+    if status not in ("accepted", "rejected"):
+        return jsonify(ok=False, error="Bad status"), 400
+
+    req = query("SELECT * FROM requests WHERE id=%s AND owner_id=%s",
+                (rid, session["user_id"]), one=True)
+    if not req:
+        return jsonify(ok=False, error="Request not found"), 404
+    if req["status"] != "pending":
+        return jsonify(ok=False, error="Already handled"), 400
+
+    if status == "accepted":
+        execute("UPDATE requests SET status='accepted' WHERE id=%s", (rid,))
+        execute("""INSERT INTO deals (request_id, listing_id, seeker_id, owner_id,
+                                       owner_confirmed, seeker_confirmed, status)
+                   VALUES (%s,%s,%s,%s, 1, 0, 'pending')""",
+                (rid, req["listing_id"], req["seeker_id"], req["owner_id"]))
+        execute("""INSERT INTO messages (sender_id, receiver_id, body)
+                   VALUES (%s,%s,%s)""",
+                (req["owner_id"], req["seeker_id"],
+                 "✅ The owner has confirmed your request. "
+                 "Open Deals to confirm your side and finalize the booking."))
+    else:
+        execute("UPDATE requests SET status='rejected' WHERE id=%s", (rid,))
+        execute("""INSERT INTO messages (sender_id, receiver_id, body)
+                   VALUES (%s,%s,%s)""",
+                (req["owner_id"], req["seeker_id"],
+                 "❌ The owner declined your request for this room. "
+                 "Feel free to explore other listings."))
+
+    return jsonify(ok=True)
+
+
+# ============ Deals API ============
+@app.route("/api/deals/<int:deal_id>/confirm", methods=["POST"])
+@login_required
+def api_confirm_deal(deal_id):
+    uid, role = session["user_id"], session["role"]
+    deal = query("SELECT * FROM deals WHERE id=%s", (deal_id,), one=True)
+    if not deal:
+        return jsonify(ok=False, error="Deal not found"), 404
+    if deal["status"] != "pending":
+        return jsonify(ok=False, error="Already finalized"), 400
+
+    if role == "owner" and deal["owner_id"] == uid:
+        execute("UPDATE deals SET owner_confirmed=1 WHERE id=%s", (deal_id,))
+    elif role == "seeker" and deal["seeker_id"] == uid:
+        execute("UPDATE deals SET seeker_confirmed=1 WHERE id=%s", (deal_id,))
+    else:
+        return jsonify(ok=False, error="Not your deal"), 403
+
+    deal = query("SELECT * FROM deals WHERE id=%s", (deal_id,), one=True)
+    both = deal["owner_confirmed"] and deal["seeker_confirmed"]
+
+    if both:
+        execute("UPDATE deals SET status='confirmed', confirmed_at=NOW() WHERE id=%s",
+                (deal_id,))
+        execute("UPDATE requests SET status='confirmed' WHERE id=%s",
+                (deal["request_id"],))
+        execute("UPDATE listings SET is_active=0 WHERE id=%s",
+                (deal["listing_id"],))
+        execute("UPDATE requests SET status='rejected' "
+                "WHERE listing_id=%s AND id != %s AND status='pending'",
+                (deal["listing_id"], deal["request_id"]))
+        execute("INSERT INTO messages (sender_id,receiver_id,body) "
+                "VALUES (%s,%s,%s)",
+                (deal["owner_id"], deal["seeker_id"],
+                 "🎉 Deal confirmed! Your room booking is complete."))
+        execute("INSERT INTO messages (sender_id,receiver_id,body) "
+                "VALUES (%s,%s,%s)",
+                (deal["seeker_id"], deal["owner_id"],
+                 "🎉 Deal confirmed! Room is now marked unavailable."))
+
+    return jsonify(ok=True, finalized=bool(both),
+                   owner_confirmed=bool(deal["owner_confirmed"]),
+                   seeker_confirmed=bool(deal["seeker_confirmed"]))
 
 
 if __name__ == "__main__":
