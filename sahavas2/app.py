@@ -532,6 +532,14 @@ def deals_page():
                            outgoing=outgoing, confirmed=confirmed)
 
 
+# ============ Messages Page ============
+@app.route("/messages")
+@app.route("/messages/<int:peer_id>")
+@login_required
+def messages_page(peer_id=None):
+    return render_template("messages.html", active_peer=peer_id)
+
+
 # ============ Requests API ============
 @app.route("/api/requests", methods=["POST"])
 @login_required
@@ -648,6 +656,61 @@ def api_confirm_deal(deal_id):
     return jsonify(ok=True, finalized=bool(both),
                    owner_confirmed=bool(deal["owner_confirmed"]),
                    seeker_confirmed=bool(deal["seeker_confirmed"]))
+
+
+# ============ Messages API ============
+@app.route("/api/messages/<int:peer_id>")
+@login_required
+def api_messages(peer_id):
+    uid = session["user_id"]
+    rows = query("""SELECT id, sender_id, receiver_id, body, created_at FROM messages
+                    WHERE (sender_id=%s AND receiver_id=%s) OR (sender_id=%s AND receiver_id=%s)
+                    ORDER BY created_at ASC""", (uid, peer_id, peer_id, uid))
+    execute("UPDATE messages SET is_read=1 WHERE sender_id=%s AND receiver_id=%s",
+            (peer_id, uid))
+    for r in rows:
+        r["created_at"] = r["created_at"].strftime("%I:%M %p")
+        r["dir"] = "out" if r["sender_id"] == uid else "in"
+    peer = query("SELECT id, name, avatar FROM users WHERE id=%s", (peer_id,), one=True)
+    return jsonify(messages=rows, peer=peer)
+
+
+@app.route("/api/messages", methods=["POST"])
+@login_required
+def api_send_message():
+    d = request.get_json() or {}
+    peer_id = d.get("peer_id")
+    body = (d.get("body") or "").strip()
+    if not (peer_id and body):
+        return jsonify(ok=False, error="Missing fields"), 400
+    if peer_id == session["user_id"]:
+        return jsonify(ok=False, error="Cannot message yourself"), 400
+    if not query("SELECT id FROM users WHERE id=%s", (peer_id,), one=True):
+        return jsonify(ok=False, error="Recipient not found"), 404
+    execute("INSERT INTO messages (sender_id,receiver_id,body) VALUES (%s,%s,%s)",
+            (session["user_id"], peer_id, body))
+    return jsonify(ok=True)
+
+
+@app.route("/api/conversations")
+@login_required
+def api_conversations():
+    uid = session["user_id"]
+    rows = query("""
+        SELECT u.id, u.name, u.avatar,
+          (SELECT body FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=%s)
+              OR (m.sender_id=%s AND m.receiver_id=u.id) ORDER BY m.created_at DESC LIMIT 1) AS last_msg,
+          (SELECT created_at FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=%s)
+              OR (m.sender_id=%s AND m.receiver_id=u.id) ORDER BY m.created_at DESC LIMIT 1) AS last_at,
+          (SELECT COUNT(*) FROM messages m WHERE m.sender_id=u.id AND m.receiver_id=%s AND m.is_read=0) AS unread
+        FROM users u
+        WHERE u.id IN (SELECT receiver_id FROM messages WHERE sender_id=%s
+                       UNION SELECT sender_id FROM messages WHERE receiver_id=%s)
+        ORDER BY last_at DESC
+    """, (uid, uid, uid, uid, uid, uid, uid))
+    for r in rows:
+        r["last_at"] = r["last_at"].strftime("%d %b, %H:%M") if r["last_at"] else ""
+    return jsonify(rows)
 
 
 if __name__ == "__main__":
