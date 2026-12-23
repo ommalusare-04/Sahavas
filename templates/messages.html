@@ -51,3 +51,110 @@
   </div>
 </div>
 {% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const activePeer = {{ active_peer or 'null' }};
+  let current = activePeer;
+  let pollTimer = null;
+
+  async function loadConversations() {
+    const rows = await (await fetch('/api/conversations')).json();
+    const list = document.getElementById('convoList');
+
+    if (!rows.length) {
+      list.innerHTML = '<p class="muted" style="padding:20px">No conversations yet. Start one from a listing.</p>';
+      return;
+    }
+
+    list.innerHTML = rows.map(r => `
+      <button class="convo ${r.id === current ? 'active' : ''}" data-id="${r.id}">
+        <img src="${r.avatar || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(r.name) + '&background=1e5f8c&color=fff&size=44'}" />
+        <div style="flex:1;min-width:0">
+          <div class="convo-top">
+            <strong>${r.name}</strong>
+            <small>${r.last_at}</small>
+          </div>
+          <p>${r.last_msg || ''}${r.unread ? `<span class="unread">${r.unread}</span>` : ''}</p>
+        </div>
+      </button>`).join('');
+
+    list.querySelectorAll('.convo').forEach(b =>
+      b.addEventListener('click', () => {
+        current = Number(b.dataset.id);
+        openChat(current);
+      }));
+  }
+
+  async function openChat(peerId, silent = false) {
+    const body = document.getElementById('chatBody');
+    const wasAtBottom = body.scrollHeight - body.scrollTop <= body.clientHeight + 60;
+
+    const data = await (await fetch('/api/messages/' + peerId)).json();
+
+    if (!data.peer) {
+      document.getElementById('chatName').textContent = 'Unknown user';
+      document.getElementById('chatAvatar').src = 'https://ui-avatars.com/api/?name=?&background=999&color=fff&size=44';
+      body.innerHTML = '<p class="muted" style="padding:20px">This user could not be found.</p>';
+      return;
+    }
+
+    document.getElementById('chatName').textContent = data.peer.name;
+    document.getElementById('chatAvatar').src = data.peer.avatar ||
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(data.peer.name)}&background=1e5f8c&color=fff&size=44`;
+
+    if (!data.messages.length) {
+      body.innerHTML = '<p class="muted" style="text-align:center;padding:24px">No messages yet. Say hi 👋</p>';
+    } else {
+      body.innerHTML = data.messages.map(m =>
+        `<div class="msg ${m.dir}">${escapeHtml(m.body)}<time>${m.created_at}</time></div>`).join('');
+    }
+
+    if (!silent || wasAtBottom) body.scrollTop = body.scrollHeight;
+
+    document.querySelectorAll('.convo').forEach(b =>
+      b.classList.toggle('active', Number(b.dataset.id) === peerId));
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c =>
+      ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  document.getElementById('chatForm').addEventListener('submit', async e => {
+    e.preventDefault();
+
+    if (!current) return alert('Choose a conversation first, or click Chat on a listing.');
+
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+
+    if (!text) return;
+
+    const res = await fetch('/api/messages', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ peer_id: current, body: text }),
+    });
+
+    const data = await res.json();
+
+    if (!data.ok) return alert(data.error || 'Failed to send');
+
+    input.value = '';
+    await loadConversations();
+    await openChat(current);
+  });
+
+  await loadConversations();
+
+  if (current) await openChat(current);
+
+  // Soft polling so messages feel live
+  pollTimer = setInterval(() => {
+    if (current) openChat(current, true);
+  }, 7000);
+});
+</script>
+{% endblock %}
