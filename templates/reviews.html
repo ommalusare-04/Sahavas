@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · Reviews{% endblock %}
+{% block page_title %}Reviews{% endblock %}
+{% block page_subtitle %}
+  {% if current_user.role == 'seeker' %}Give reviews for your completed deals and see feedback{% else %}See what seekers have said about you{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.review-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px}
+.review-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.review-title{font-size:.95rem;font-weight:700}
+.review-sub{font-size:.78rem;color:var(--muted);margin-top:3px}
+.stars{color:#f59e0b;font-size:.9rem;letter-spacing:1px}
+.stars .dim{color:#d8e2ec}
+.review-comment{font-size:.86rem;line-height:1.6;color:var(--text);background:#f8fafd;border-left:3px solid var(--primary);border-radius:8px;padding:10px 12px;margin-top:8px;font-style:italic}
+.empty-state{padding:20px;text-align:center;color:var(--muted);font-size:.88rem}
+
+.review-form-card{background:#fff;border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px}
+.review-form-card h4{font-size:.95rem;margin-bottom:4px}
+.review-form-card .meta{font-size:.8rem;color:var(--muted);margin-bottom:10px}
+.rating-select{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.rating-select label{display:inline-flex;align-items:center;gap:5px;background:#f8fafd;border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:.84rem;cursor:pointer;font-weight:600;color:var(--muted)}
+.rating-select input{accent-color:var(--primary)}
+.rating-select label:has(input:checked){background:rgba(245,158,11,.12);border-color:#f59e0b;color:#a16207}
+.btn-submit{background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:#fff;border:none;border-radius:10px;padding:10px 18px;font-size:.86rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-family:inherit;margin-top:6px}
+.btn-submit:hover{transform:translateY(-1px)}
+.owner-note{background:rgba(30,95,140,.08);color:var(--primary-dark);border-radius:12px;padding:12px 14px;font-size:.85rem;margin-bottom:16px;display:flex;align-items:center;gap:10px}
+</style>
+{% endblock %}
+
+{% block content %}
+
+{% if current_user.role != 'seeker' %}
+  <div class="owner-note">
+    <i class="fas fa-circle-info"></i>
+    As an owner you can <strong>view</strong> the reviews seekers have left for you. Only seekers can give reviews.
+  </div>
+{% endif %}
+
+{# ============ Seeker: give a review for a confirmed deal ============ #}
+{% if current_user.role == 'seeker' %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-pen-to-square"></i> Deals you can review</h3>
+    <span class="pill">{{ reviewable|length }} pending</span>
+  </div>
+
+  {% if not reviewable %}
+    <p class="empty-state">No confirmed deals waiting for a review. Complete a deal to leave feedback for the owner.</p>
+  {% else %}
+    {% for d in reviewable %}
+      <div class="review-form-card">
+        <h4>{{ d.title }}</h4>
+        <div class="meta">
+          <i class="fas fa-location-dot"></i> {{ d.area }}, {{ d.city }} ·
+          ₹{{ "{:,}".format(d.rent) }}/mo · Owner: <strong>{{ d.owner_name }}</strong>
+          {% if d.confirmed_at %}· confirmed {{ d.confirmed_at.strftime('%d %b %Y') }}{% endif %}
+        </div>
+        <form method="post" action="{{ url_for('reviews_page') }}">
+          <input type="hidden" name="deal_id" value="{{ d.deal_id }}" />
+          <div class="rating-select">
+            {% for i in range(1, 6) %}
+              <label>
+                <input type="radio" name="rating" value="{{ i }}" {% if i == 5 %}checked{% endif %} />
+                {{ i }} <i class="fas fa-star" style="color:#f59e0b"></i>
+              </label>
+            {% endfor %}
+          </div>
+          <div class="field">
+            <label>Comment (optional)</label>
+            <textarea name="comment" rows="3" maxlength="1000" placeholder="Share your experience about the room and the owner…"></textarea>
+          </div>
+          <button class="btn-submit" type="submit"><i class="fas fa-paper-plane"></i> Submit review</button>
+        </form>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endif %}
+
+{# ============ Seekers: reviews they've written ============ #}
+{% if current_user.role == 'seeker' %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-pen-nib"></i> Reviews you've given</h3>
+    <span class="pill">{{ written|length }} total</span>
+  </div>
+
+  {% if not written %}
+    <p class="empty-state">You haven't written any reviews yet.</p>
+  {% else %}
+    {% for r in written %}
+      <div class="review-card">
+        <div class="review-head">
+          <div>
+            <div class="review-title">{{ r.listing_title or 'Listing' }}</div>
+            <div class="review-sub">
+              About <strong>{{ r.reviewee_name }}</strong> ·
+              {{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}
+            </div>
+          </div>
+          <div class="stars">
+            {% for i in range(1, 6) %}
+              {% if i <= r.rating %}<i class="fas fa-star"></i>{% else %}<i class="fas fa-star dim"></i>{% endif %}
+            {% endfor %}
+          </div>
+        </div>
+        {% if r.comment %}<div class="review-comment">"{{ r.comment }}"</div>{% endif %}
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endif %}
+
+{# ============ Reviews about the current user (everyone) ============ #}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-star"></i> Reviews about you</h3>
+    <span class="pill">{{ reviews|length }} total</span>
+  </div>
+
+  {% if not reviews %}
+    <p class="empty-state">No reviews about you yet.</p>
+  {% else %}
+    {% for r in reviews %}
+      <div class="review-card">
+        <div class="review-head">
+          <div>
+            <div class="review-title">{{ r.listing_title or 'Listing' }}</div>
+            <div class="review-sub">
+              By <strong>{{ r.reviewer_name }}</strong> ·
+              {{ r.created_at.strftime('%d %b %Y, %I:%M %p') }}
+            </div>
+          </div>
+          <div class="stars">
+            {% for i in range(1, 6) %}
+              {% if i <= r.rating %}<i class="fas fa-star"></i>{% else %}<i class="fas fa-star dim"></i>{% endif %}
+            {% endfor %}
+          </div>
+        </div>
+        {% if r.comment %}<div class="review-comment">"{{ r.comment }}"</div>{% endif %}
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+{% endblock %}
