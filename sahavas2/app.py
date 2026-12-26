@@ -540,6 +540,88 @@ def messages_page(peer_id=None):
     return render_template("messages.html", active_peer=peer_id)
 
 
+# ============ Reviews ============
+@app.route("/reviews", methods=["GET", "POST"])
+@login_required
+def reviews_page():
+    uid = session["user_id"]
+    role = session.get("role")
+
+    # --- Seekers submit reviews for confirmed deals they were part of ---
+    if request.method == "POST":
+        if role != "seeker":
+            flash("Only seekers can submit reviews.", "error")
+            return redirect(url_for("reviews_page"))
+
+        deal_id = request.form.get("deal_id", type=int)
+        rating  = request.form.get("rating", type=int)
+        comment = (request.form.get("comment") or "").strip()[:1000]
+
+        if not (deal_id and rating and 1 <= rating <= 5):
+            flash("Please choose a rating between 1 and 5.", "error")
+            return redirect(url_for("reviews_page"))
+
+        deal = query("""SELECT d.* FROM deals d
+                        WHERE d.id=%s AND d.seeker_id=%s AND d.status='confirmed'""",
+                     (deal_id, uid), one=True)
+        if not deal:
+            flash("You can only review confirmed deals you were part of.", "error")
+            return redirect(url_for("reviews_page"))
+
+        dup = query("""SELECT id FROM reviews
+                       WHERE reviewer_id=%s AND reviewee_id=%s AND listing_id=%s""",
+                    (uid, deal["owner_id"], deal["listing_id"]), one=True)
+        if dup:
+            flash("You've already reviewed this deal.", "error")
+            return redirect(url_for("reviews_page"))
+
+        execute("""INSERT INTO reviews (reviewer_id, reviewee_id, listing_id, rating, comment)
+                   VALUES (%s,%s,%s,%s,%s)""",
+                (uid, deal["owner_id"], deal["listing_id"], rating, comment))
+        flash("Thanks for your review!", "success")
+        return redirect(url_for("reviews_page"))
+
+    # --- Everyone can view reviews about themselves ---
+    received = query("""
+        SELECT r.*, u.name AS reviewer_name, l.title AS listing_title
+        FROM reviews r JOIN users u ON u.id=r.reviewer_id
+        LEFT JOIN listings l ON l.id=r.listing_id
+        WHERE r.reviewee_id=%s ORDER BY r.created_at DESC
+    """, (uid,))
+
+    # --- Seekers also see the reviews they wrote + deals to review ---
+    written = []
+    reviewable = []
+    if role == "seeker":
+        written = query("""
+            SELECT r.*, u.name AS reviewee_name, l.title AS listing_title
+            FROM reviews r JOIN users u ON u.id=r.reviewee_id
+            LEFT JOIN listings l ON l.id=r.listing_id
+            WHERE r.reviewer_id=%s ORDER BY r.created_at DESC
+        """, (uid,))
+
+        reviewable = query("""
+            SELECT d.id AS deal_id, d.confirmed_at,
+                   l.title, l.area, l.city, l.rent,
+                   o.id AS owner_id, o.name AS owner_name
+            FROM deals d
+            JOIN listings l ON l.id=d.listing_id
+            JOIN users o ON o.id=d.owner_id
+            WHERE d.seeker_id=%s AND d.status='confirmed'
+              AND NOT EXISTS (
+                SELECT 1 FROM reviews r
+                WHERE r.reviewer_id=%s
+                  AND r.reviewee_id=d.owner_id
+                  AND r.listing_id=d.listing_id
+              )
+            ORDER BY d.confirmed_at DESC
+        """, (uid, uid))
+
+    return render_template("reviews.html",
+                           reviews=received, written=written,
+                           reviewable=reviewable)
+
+
 # ============ Requests API ============
 @app.route("/api/requests", methods=["POST"])
 @login_required
