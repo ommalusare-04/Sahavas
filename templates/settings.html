@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+{% block page_subtitle %}Manage your account and lifestyle preferences{% endblock %}
+
+{% block extra_css %}
+<style>
+.lifestyle-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.lifestyle-section{border-top:1px solid var(--border);margin-top:20px;padding-top:20px}
+.lifestyle-section h4{font-size:.85rem;color:var(--primary);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.help-text{font-size:.78rem;color:var(--muted);margin-bottom:14px;line-height:1.6}
+.check-item{display:flex;align-items:center;gap:10px;font-size:.85rem;padding:12px 14px;border-radius:12px;font-weight:500}
+.check-item.ok{background:rgba(22,163,74,.08);color:#0f7a37}
+@media(max-width:900px){.lifestyle-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.lifestyle-grid{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    <h3><i class="fas fa-user"></i> Profile</h3>
+    <span class="pill">{{ current_user.role }}</span>
+  </div>
+  <form method="POST" action="{{ url_for('settings') }}">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div class="field">
+        <label>Full Name</label>
+        <input name="name" value="{{ current_user.name }}" required>
+      </div>
+      <div class="field">
+        <label>Email (read-only)</label>
+        <input value="{{ current_user.email }}" disabled>
+      </div>
+      <div class="field">
+        <label>Phone</label>
+        <input name="phone" value="{{ current_user.phone or '' }}" placeholder="+91 ...">
+      </div>
+      <div class="field">
+        <label>Role</label>
+        <input value="{{ current_user.role|capitalize }}" disabled>
+      </div>
+    </div>
+
+    <div class="lifestyle-section">
+      <h4><i class="fas fa-magic"></i> Lifestyle Preferences</h4>
+      <p class="help-text">
+        {% if current_user.role == 'seeker' %}
+          Used to compute compatibility with other seekers. The more you fill, the better your matches.
+        {% else %}
+          Optional — fill in if you may also seek rooms occasionally.
+        {% endif %}
+      </p>
+      <div class="lifestyle-grid">
+        <div class="field"><label>Cleanliness</label>
+          <select name="cleanliness">
+            <option value="">— Not set —</option>
+            {% for v in ['Very Tidy','Tidy','Relaxed','Messy'] %}
+              <option {% if current_user.cleanliness == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Sleep Schedule</label>
+          <select name="sleep_schedule">
+            <option value="">— Not set —</option>
+            {% for v in ['Early Bird','Flexible','Night Owl'] %}
+              <option {% if current_user.sleep_schedule == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Food Preference</label>
+          <select name="food_habit">
+            <option value="">— Not set —</option>
+            {% for v in ['Veg','Eggetarian','Non-Veg','Vegan'] %}
+              <option {% if current_user.food_habit == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Smoking</label>
+          <select name="smoking">
+            <option value="">— Not set —</option>
+            {% for v in ['Non-Smoker','Occasional','Regular'] %}
+              <option {% if current_user.smoking == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Drinking</label>
+          <select name="drinking">
+            <option value="">— Not set —</option>
+            {% for v in ['Never','Socially','Regularly'] %}
+              <option {% if current_user.drinking == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Social Style</label>
+          <select name="social_style">
+            <option value="">— Not set —</option>
+            {% for v in ['Introvert','Balanced','Extrovert'] %}
+              <option {% if current_user.social_style == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Guests at Home</label>
+          <select name="guests">
+            <option value="">— Not set —</option>
+            {% for v in ['Rarely','Sometimes','Often'] %}
+              <option {% if current_user.guests == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Work Type</label>
+          <select name="work_type">
+            <option value="">— Not set —</option>
+            {% for v in ['Student','Working Professional','Freelancer','Other'] %}
+              <option {% if current_user.work_type == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field"><label>Pets</label>
+          <select name="pets">
+            <option value="">— Not set —</option>
+            {% for v in ['No Pets','Pet Friendly','Have Pets'] %}
+              <option {% if current_user.pets == v %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>Short Bio</label>
+        <textarea name="bio" rows="3" maxlength="1000" placeholder="Anything else others should know about living with you?">{{ current_user.bio or '' }}</textarea>
+      </div>
+    </div>
+
+    <div style="margin-top:20px">
+      <button class="btn-primary" type="submit"><i class="fas fa-save"></i> Save Changes</button>
+    </div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-shield-halved"></i> Security &amp; Data</h3></div>
+  <div class="check-item ok" style="margin-bottom:10px"><i class="fas fa-circle-check"></i> Passwords hashed with Werkzeug PBKDF2-SHA256</div>
+  <div class="check-item ok"><i class="fas fa-circle-check"></i> All queries parameterised</div>
+</div>
+{% endblock %}
