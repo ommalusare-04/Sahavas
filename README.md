@@ -28,51 +28,42 @@ The platform also focuses on lifestyle compatibility to help people find roommat
 
 ## ✨ Key Features
 
-### 1. User Authentication
+### 1. User Authentication And role Management
 - User registration.
 - Secure login and logout.
 - Password hashing.
 - User account management.
+- Role-based access for Property Owners and Room Seekers.
 
-### 2. User Profile Management
-- Create and update user profiles.
-- Manage personal information.
-- Add lifestyle preferences.
-- Display user information.
-
-### 3. Room Listing
+### 2. Room Listing Management
 - Property owners can add room details.
 - Display available accommodation.
 - Show room information and facilities.
-- Manage room listings.
+- Add room photos and rental prices.
+- Update and delete room listings.
+- Manage room availability.
 
-### 4. Search and Filtering
+### 3. Search and Match Engine
 - Search available rooms.
 - Filter accommodation according to preferences.
+- Search by location and budget.
 - Find suitable shared accommodation.
+- Match roommates based on lifestyle preferences.
 
-### 5. Lifestyle-Based Roommate Matching
-Sahavas helps users identify compatible roommates based on:
+### 4. Communication And request management
+- Room seekers can send interest requests to property owners.
+- Property owners can accept or reject requests.
+- Users can view request status.
+- Direct communication between room seekers and property owners.
+- Manage conversations and messages.
 
-- Cleanliness preferences.
-- Sleeping schedules.
-- Food habits.
-- Smoking preferences.
-- Drinking preferences.
-- Social lifestyle.
-- Guest preferences.
-- Work type.
-- Pet preferences.
-
-### 6. Interest Requests
-- Room seekers can express interest in accommodation.
-- Users can manage interest requests.
-- Owners and seekers can connect.
-
-### 7. Messaging System
-- Direct communication between room seekers and owners.
-- Search conversations.
-- Chat with other users.
+### 5. Analytics & Compliance
+- Display basic room listing statistics.
+- Track received and sent interest requests.
+- Monitor room availability.
+- Maintain user and listing records.
+- Ensure secure handling of user information.
+- Apply basic data validation and access control.
 
 ## 🛠️ Technology Stack
 
@@ -115,14 +106,11 @@ The application follows a client-server architecture.
 
 ## 📂 Project Modules
 
-1. Login and Registration
-2. User Dashboard
-3. Profile Management
-4. Room Listing Management
-5. Room Search and Filtering
-6. Lifestyle Compatibility Matching
-7. Interest Request Management
-8. Messaging System
+1. User Authentication And role Management
+2. Room Listing Management
+3. Search and Match Engine
+4. Communication And request management
+5. Analytics & Compliance
 
 ## ⚙️ Installation and Setup
 
@@ -228,7 +216,7 @@ Open the local URL displayed in your terminal in a web browser.
 
 **Development Location:** Pune, Maharashtra, India
 
-**GitHub Repository:** [pravin-2206/Sahavas-](https://github.com/pravin-2206/Sahavas-)
+**GitHub Repository:** [https://github.com/ommalusare-04/Sahavas.git](https://github.com/pravin-2206/Sahavas-)
 
 **Developed Using:** Python, Flask, MySQL and Web Technologies
 
