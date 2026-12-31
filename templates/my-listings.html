@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Sahavas · My Listings{% endblock %}
+{% block page_title %}My Listings{% endblock %}
+{% block page_subtitle %}Manage the rooms you have posted{% endblock %}
+{% block search_ph %}Search my listings...{% endblock %}
+
+{% block extra_css %}
+<style>
+.new-form{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.new-form .span3{grid-column:span 3}
+.dropzone{border:2px dashed var(--border);border-radius:12px;padding:20px;text-align:center;background:#f8fafd;cursor:pointer;transition:border-color .2s,background .2s}
+.dropzone:hover,.dropzone.dragover{border-color:var(--primary);background:#f0f7fc}
+.dropzone i{color:var(--primary);font-size:1.8rem;margin-bottom:8px;display:block}
+.dropzone small{display:block;color:var(--muted);font-size:.78rem;margin-top:6px}
+.dropzone input[type=file]{display:none}
+.preview-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:14px}
+.preview-item{position:relative;border-radius:10px;overflow:hidden;background:#000;aspect-ratio:4/3;border:1px solid var(--border)}
+.preview-item img,.preview-item video{width:100%;height:100%;object-fit:cover;display:block}
+.preview-item .badge-type{position:absolute;top:5px;left:5px;background:rgba(0,0,0,.7);color:#fff;font-size:.6rem;padding:2px 6px;border-radius:4px;font-weight:700;text-transform:uppercase}
+.preview-item .remove{position:absolute;top:5px;right:5px;background:rgba(220,38,38,.9);color:#fff;border:none;border-radius:50%;width:22px;height:22px;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.media-count{font-size:.78rem;color:var(--muted);margin-top:8px}
+.media-thumbs{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;background:#f9fbfd;border-top:1px dashed var(--border)}
+.media-thumbs img,.media-thumbs video{width:38px;height:32px;object-fit:cover;border-radius:5px}
+.media-thumbs .more{font-size:.72rem;font-weight:700;color:var(--muted);display:flex;align-items:center}
+.readonly-city{background:#eef4fa;color:var(--primary-dark);cursor:not-allowed}
+@media(max-width:860px){.new-form{grid-template-columns:1fr 1fr}.new-form .span3{grid-column:span 2}}
+@media(max-width:560px){.new-form{grid-template-columns:1fr}.new-form .span3{grid-column:span 1}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-plus"></i> Add New Listing</h3><span class="pill">Owner · Pune only</span></div>
+  <form id="newListingForm" class="new-form" enctype="multipart/form-data">
+    <div class="field"><label>Title</label><input name="title" required maxlength="200"></div>
+    <div class="field"><label>City <small style="color:var(--muted);text-transform:none;font-weight:500">(locked)</small></label>
+      <input name="city" value="Pune" readonly class="readonly-city" title="Pune only for now"></div>
+    <div class="field"><label>Area</label><input name="area" required maxlength="120" placeholder="e.g. Kothrud"></div>
+    <div class="field"><label>Rent (₹/mo)</label><input name="rent" type="number" required min="0"></div>
+    <div class="field"><label>Room Type</label>
+      <select name="room_type"><option>Single</option><option>Shared</option><option>PG</option><option>Flat</option></select>
+    </div>
+    <div class="field"><label>Gender</label>
+      <select name="gender"><option>Any</option><option>Male</option><option>Female</option></select>
+    </div>
+    <div class="field span3">
+      <label>Photos &amp; Videos (max 15 files · 10 MB image / 50 MB video)</label>
+      <label class="dropzone" id="dropzone" for="mediaFiles">
+        <i class="fas fa-photo-film"></i>
+        <span>Click or drag files here</span>
+        <small>PNG, JPG, GIF, WEBP, MP4, WEBM, MOV</small>
+        <input type="file" name="media_files" id="mediaFiles" multiple
+               accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,video/quicktime">
+      </label>
+      <div class="preview-grid" id="previewGrid"></div>
+      <div class="media-count" id="mediaCount"></div>
+    </div>
+    <div class="field span3"><label>Tags (comma-separated)</label><input name="tags" placeholder="Wi-Fi,Furnished,Attached Bath" maxlength="500"></div>
+    <div class="field span3"><label>Description</label><textarea name="description" rows="2"></textarea></div>
+    <div class="span3"><button class="btn-primary" type="submit" id="saveBtn"><i class="fas fa-save"></i> Save Listing</button></div>
+  </form>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><h3><i class="fas fa-house"></i> My Rooms</h3><span class="pill">{{ listings|length }} listings</span></div>
+  <div class="listing-grid" id="myGrid">
+    {% if not listings %}<p class="muted">You have no listings yet. Add one above.</p>{% endif %}
+    {% for l in listings %}
+      <div class="listing-card" data-open="{{ l.id }}">
+        <div class="listing-media">
+          {% set cover = l.media[0] if l.media else None %}
+          {% if cover and cover.media_type == 'video' %}
+            <video class="listing-img" src="{{ cover.url }}" muted></video>
+          {% else %}
+            <img class="listing-img"
+                 src="{{ (cover.url if cover else l.image) or 'https://ui-avatars.com/api/?name=Room&background=dbe7f1&color=1e5f8c&size=400' }}" alt="">
+          {% endif %}
+          {% if not l.is_active %}
+            <span class="match-badge" style="background:linear-gradient(135deg,#dc2626,#991b1b)">Booked</span>
+          {% endif %}
+        </div>
+        <div class="listing-body">
+          <div class="listing-title">{{ l.title }}</div>
+          <div class="listing-loc"><i class="fas fa-location-dot"></i> {{ l.area }}, {{ l.city }}</div>
+          <div class="listing-tags">
+            {% for t in (l.tags or '').split(',') %}{% if t.strip() %}<span class="tag">{{ t.strip() }}</span>{% endif %}{% endfor %}
+          </div>
+          <div class="listing-footer">
+            <div class="rent">₹{{ "{:,}".format(l.rent) }}<small>/mo</small></div>
+            <button class="card-btn danger del-btn" data-id="{{ l.id }}" data-stop="1"><i class="fas fa-trash"></i> Delete</button>
+          </div>
+        </div>
+        {% if l.media|length > 1 %}
+        <div class="media-thumbs">
+          {% for m in l.media[:4] %}
+            {% if m.media_type == 'video' %}
+              <video src="{{ m.url }}" muted></video>
+            {% else %}
+              <img src="{{ m.url }}" alt="">
+            {% endif %}
+          {% endfor %}
+          {% if l.media|length > 4 %}<div class="more">+{{ l.media|length - 4 }}</div>{% endif %}
+        </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const fileInput = document.getElementById('mediaFiles');
+  const previewGrid = document.getElementById('previewGrid');
+  const mediaCount = document.getElementById('mediaCount');
+  const dropzone = document.getElementById('dropzone');
+  let chosenFiles = [];
+
+  const MAX_FILES = 15;
+  const MAX_IMG = 10 * 1024 * 1024;
+  const MAX_VID = 50 * 1024 * 1024;
+  const IMG_EXT = ['png','jpg','jpeg','gif','webp'];
+  const VID_EXT = ['mp4','webm','mov','m4v'];
+
+  function renderPreview() {
+    previewGrid.innerHTML = '';
+    chosenFiles.forEach((f, i) => {
+      const isVid = VID_EXT.includes(f.name.split('.').pop().toLowerCase());
+      const url = URL.createObjectURL(f);
+      const div = document.createElement('div');
+      div.className = 'preview-item';
+      div.innerHTML = `
+        ${isVid ? `<video src="${url}" muted playsinline></video>` : `<img src="${url}">`}
+        <span class="badge-type">${isVid ? 'video' : 'image'}</span>
+        <button type="button" class="remove" data-i="${i}"><i class="fas fa-xmark"></i></button>
+      `;
+      previewGrid.appendChild(div);
+    });
+    mediaCount.textContent = chosenFiles.length ? `${chosenFiles.length} / ${MAX_FILES} files selected` : '';
+    previewGrid.querySelectorAll('.remove').forEach(b => {
+      b.addEventListener('click', () => {
+        chosenFiles.splice(Number(b.dataset.i), 1);
+        syncInput(); renderPreview();
+      });
+    });
+  }
+
+  function syncInput() {
+    const dt = new DataTransfer();
+    chosenFiles.forEach(f => dt.items.add(f));
+    fileInput.files = dt.files;
+  }
+
+  function addFiles(filesList) {
+    for (const f of filesList) {
+      if (chosenFiles.length >= MAX_FILES) { alert(`Max ${MAX_FILES} files.`); break; }
+      const ext = f.name.split('.').pop().toLowerCase();
+      if (IMG_EXT.includes(ext)) {
+        if (f.size > MAX_IMG) { alert(`Image "${f.name}" exceeds 10 MB.`); continue; }
+      } else if (VID_EXT.includes(ext)) {
+        if (f.size > MAX_VID) { alert(`Video "${f.name}" exceeds 50 MB.`); continue; }
+      } else { alert(`Unsupported file: ${f.name}`); continue; }
+      chosenFiles.push(f);
+    }
+    syncInput(); renderPreview();
+  }
+
+  fileInput.addEventListener('change', () => { chosenFiles = []; addFiles(fileInput.files); });
+
+  ['dragover', 'dragenter'].forEach(ev =>
+    dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('dragover'); }));
+  ['dragleave', 'drop'].forEach(ev =>
+    dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
+  dropzone.addEventListener('drop', e => {
+    if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+  });
+
+  document.getElementById('newListingForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('saveBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading...';
+    try {
+      const formData = new FormData(e.target);
+      const res = await fetch('/api/listings', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.ok) { location.reload(); }
+      else {
+        alert(data.error || 'Save failed');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-save"></i> Save Listing';
+      }
+    } catch (err) {
+      alert('Network error: ' + err.message);
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-save"></i> Save Listing';
+    }
+  });
+
+  document.querySelectorAll('.listing-card[data-open]').forEach(card => {
+    card.addEventListener('click', e => {
+      if (e.target.closest('[data-stop]')) return;
+      window.openListingModal(card.dataset.open);
+    });
+  });
+
+  document.querySelectorAll('.del-btn').forEach(btn => {
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (!confirm('Delete this listing?')) return;
+      await fetch('/api/listings/' + btn.dataset.id, { method: 'DELETE' });
+      btn.closest('.listing-card').remove();
+    });
+  });
+});
+</script>
+{% endblock %}
