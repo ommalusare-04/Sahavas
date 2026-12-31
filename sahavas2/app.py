@@ -100,6 +100,40 @@ def execute(sql, params=None):
         cur.execute(sql, params or ())
         return cur.lastrowid
 
+# ============ File uploads ============
+def _save_file(file):
+    if not file or not file.filename:
+        return None
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
+    if ext in app.config["ALLOWED_IMAGE_EXTENSIONS"]:
+        limit, kind = app.config["MAX_IMAGE_BYTES"], "image"
+    elif ext in app.config["ALLOWED_VIDEO_EXTENSIONS"]:
+        limit, kind = app.config["MAX_VIDEO_BYTES"], "video"
+    else:
+        raise ValueError(f"Unsupported file type: .{ext}")
+    file.stream.seek(0, os.SEEK_END); size = file.stream.tell(); file.stream.seek(0)
+    if size > limit:
+        raise ValueError(f"File '{file.filename}' exceeds size limit.")
+    fname = f"{uuid.uuid4().hex}.{ext}"
+    file.save(os.path.join(app.config["UPLOAD_FOLDER"], fname))
+    return (f"/static/uploads/{fname}", kind)
+
+
+def save_uploaded_media(files):
+    saved = []
+    for f in files:
+        if f and f.filename:
+            r = _save_file(f)
+            if r:
+                saved.append({"url": r[0], "media_type": r[1]})
+    return saved
+
+
+@app.errorhandler(413)
+def too_large(e):
+    if request.path.startswith("/api/"):
+        return jsonify(ok=False, error="Upload too large."), 413
+    return "File too large", 413
 
 # ============ Auth helpers ============
 def login_required(view):
@@ -284,6 +318,50 @@ def register():
             return redirect(url_for("login"))
     return render_template("register.html")
 
+# ---------- Forgot password ----------
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        user = query("SELECT id, name FROM users WHERE email=%s", (email,), one=True)
+        if user:
+            token = uuid.uuid4().hex
+            execute("""INSERT INTO password_resets (user_id, token, expires_at)
+                       VALUES (%s, %s, DATE_ADD(NOW(), INTERVAL 1 HOUR))""",
+                    (user["id"], token))
+            reset_url = url_for("reset_password", token=token, _external=True)
+            flash(f"Reset link generated. Open this link to set a new password: {reset_url}", "success")
+        else:
+            flash("If that email is registered, a reset link has been generated.", "success")
+    return render_template("forgot-password.html")
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    row = query("""SELECT pr.*, u.email FROM password_resets pr
+                   JOIN users u ON u.id=pr.user_id
+                   WHERE pr.token=%s AND pr.used=0 AND pr.expires_at > NOW()""",
+                (token,), one=True)
+    if not row:
+        flash("This reset link is invalid or has expired.", "error")
+        return redirect(url_for("forgot_password"))
+    if request.method == "POST":
+        pw = request.form.get("password", "")
+        confirm = request.form.get("confirm_password", "")
+        errors = []
+        if len(pw) < 8: errors.append("Password must be at least 8 characters.")
+        elif not re.search(r"[A-Za-z]", pw) or not re.search(r"\d", pw):
+            errors.append("Password must include at least one letter and one number.")
+        if pw != confirm: errors.append("Passwords do not match.")
+        if errors:
+            for e in errors: flash(e, "error")
+        else:
+            execute("UPDATE users SET password_hash=%s WHERE id=%s",
+                    (generate_password_hash(pw), row["user_id"]))
+            execute("UPDATE password_resets SET used=1 WHERE id=%s", (row["id"],))
+            flash("Password updated — please log in.", "success")
+            return redirect(url_for("login"))
+    return render_template("reset-password.html", token=token)
 
 @app.route("/logout")
 def logout():
@@ -338,6 +416,17 @@ def dashboard():
 def find_rooms():
     return render_template("find-rooms.html")
 
+@app.route("/my-listings")
+@login_required
+@role_required("owner", "admin")
+def my_listings():
+    listings = query("SELECT * FROM listings WHERE owner_id=%s ORDER BY created_at DESC",
+                     (session["user_id"],))
+    for l in listings:
+        media = query("SELECT url, media_type FROM listing_media WHERE listing_id=%s ORDER BY sort_order, id",
+                      (l["id"],))
+        l["media"] = media or ([{"url": l["image"], "media_type": "image"}] if l["image"] else [])
+    return render_template("my-listings.html", listings=listings)
 
 @app.route("/api/listings")
 @login_required
@@ -373,6 +462,70 @@ def api_listings():
         else:
             r["media"] = [{"url": r["image"], "media_type": "image"}] if r["image"] else []
     return jsonify(rows)
+
+@app.route("/api/listings/<int:lid>")
+@login_required
+def api_listing_detail(lid):
+    r = query("SELECT * FROM listings WHERE id=%s", (lid,), one=True)
+    if not r: return jsonify(ok=False, error="Not found"), 404
+    r["tags"] = [t.strip() for t in (r.get("tags") or "").split(",") if t.strip()]
+    r["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
+    media = query("SELECT url, media_type FROM listing_media WHERE listing_id=%s ORDER BY sort_order, id", (lid,))
+    r["media"] = media or ([{"url": r["image"], "media_type": "image"}] if r["image"] else [])
+    owner = query("SELECT name, avatar FROM users WHERE id=%s", (r["owner_id"],), one=True)
+    r["owner_name"] = owner["name"] if owner else "Owner"
+    return jsonify(r)
+
+
+@app.route("/api/listings", methods=["POST"])
+@login_required
+@role_required("owner", "admin")
+def api_create_listing():
+    image_url, media = "", []
+    if request.content_type and request.content_type.startswith("multipart/"):
+        d = request.form.to_dict()
+        files = request.files.getlist("media_files")
+        if len(files) > app.config["MAX_FILES_PER_LISTING"]:
+            return jsonify(ok=False, error=f"Max {app.config['MAX_FILES_PER_LISTING']} files."), 400
+        try: media = save_uploaded_media(files)
+        except ValueError as e: return jsonify(ok=False, error=str(e)), 400
+        if media: image_url = next((m["url"] for m in media if m["media_type"] == "image"), "")
+    else:
+        d = request.get_json(silent=True) or {}
+        image_url = d.get("image", "")
+    d["city"] = SCOPE_CITY
+    required = ("title", "city", "area", "rent", "room_type")
+    if not all(d.get(k) for k in required):
+        return jsonify(ok=False, error="Missing required fields"), 400
+    try:
+        rent = int(d["rent"])
+        if rent < 0: raise ValueError
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Rent must be a non-negative number"), 400
+    if d["room_type"] not in ("Single", "Shared", "PG", "Flat"):
+        return jsonify(ok=False, error="Invalid room type"), 400
+    lid = execute("""
+        INSERT INTO listings (owner_id, title, description, city, area, rent, room_type,
+                              gender, food_habit, smoking, occupation, image, tags)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (session["user_id"], d["title"], d.get("description", ""),
+          d["city"], d["area"], rent, d["room_type"],
+          d.get("gender", "Any"), d.get("food_habit", "Both"),
+          d.get("smoking", "Any"), d.get("occupation", "Any"),
+          image_url, d.get("tags", "")))
+    for i, m in enumerate(media):
+        execute("INSERT INTO listing_media (listing_id,url,media_type,sort_order) VALUES (%s,%s,%s,%s)",
+                (lid, m["url"], m["media_type"], i))
+    return jsonify(ok=True, id=lid, media=media)
+
+@app.route("/api/listings/<int:lid>", methods=["DELETE"])
+@login_required
+@role_required("owner", "admin")
+def api_delete_listing(lid):
+    execute("DELETE FROM listings WHERE id=%s AND owner_id=%s", (lid, session["user_id"]))
+    return jsonify(ok=True)
+
+
 
 
 @app.route("/api/seekers")
@@ -621,6 +774,29 @@ def reviews_page():
                            reviews=received, written=written,
                            reviewable=reviewable)
 
+@app.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    if request.method == "POST":
+        name  = request.form.get("name", "").strip()
+        phone = request.form.get("phone", "").strip()
+        if not name:
+            flash("Name is required", "error")
+            return redirect(url_for("settings"))
+        ls = clean_lifestyle(request.form)
+        execute("""
+            UPDATE users SET name=%s, phone=%s,
+                cleanliness=%s, sleep_schedule=%s, food_habit=%s, smoking=%s, drinking=%s,
+                social_style=%s, guests=%s, work_type=%s, pets=%s, bio=%s
+            WHERE id=%s
+        """, (name, phone,
+              ls["cleanliness"], ls["sleep_schedule"], ls["food_habit"], ls["smoking"],
+              ls["drinking"], ls["social_style"], ls["guests"], ls["work_type"],
+              ls["pets"], ls["bio"], session["user_id"]))
+        session["user_name"] = name
+        flash("Profile updated", "success")
+        return redirect(url_for("settings"))
+    return render_template("settings.html")
 
 # ============ Requests API ============
 @app.route("/api/requests", methods=["POST"])
@@ -793,7 +969,6 @@ def api_conversations():
     for r in rows:
         r["last_at"] = r["last_at"].strftime("%d %b, %H:%M") if r["last_at"] else ""
     return jsonify(rows)
-
 
 
 if __name__ == "__main__":
